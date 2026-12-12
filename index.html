@@ -90,8 +90,10 @@ const KEY='producao_v1';let dados=[];
 try{dados=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){dados=[]}
 const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(dados))}catch(e){}agendar()};
 // ===== Sincronização com repositório privado do GitHub =====
-let SY={cfg:null,msg:'',busy:false,pend:true,catPend:false,t:null,shaD:null,shaC:null};
+let SY={outros:[],cache:{},nOut:0,cfg:null,msg:'',busy:false,pend:true,catPend:false,t:null,shaD:null,shaC:null};
 try{SY.cfg=JSON.parse(localStorage.getItem('sync_cfg')||'null')}catch(e){}
+try{SY.outros=JSON.parse(localStorage.getItem('sync_outros')||'[]')}catch(e){}
+const todos=()=>dados.concat(SY.outros);
 const sOn=()=>!!(SY.cfg&&SY.cfg.token&&SY.cfg.repo);
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(r)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -109,14 +111,27 @@ async function puxarCat(){const r=await gh('config/produtos.json');if(r.status==
 function statusTxt(){if(!sOn())return 'Sincronização desativada';if(SY.busy)return 'Sincronizando…';return SY.msg||(SY.pend?'Aguardando sincronizar':'')}
 function statusUpd(){['syst','syst2'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=statusTxt()})}
 function agendar(){if(!sOn())return;SY.pend=true;clearTimeout(SY.t);SY.t=setTimeout(sincronizar,2000);statusUpd()}
-async function sincronizar(){if(!sOn()||SY.busy)return;SY.busy=true;statusUpd();const c=SY.cfg;
- try{const p=await puxarCat();if((AJ.upd||0)>p.upd)SY.catPend=true;
+async function puxarOutros(){
+ const r=await gh('data');if(r.status===404){const m=SY.outros.length>0;SY.outros=[];SY.cache={};SY.nOut=0;return m}
+ if(!r.ok)throw new Error(errHttp(r.status));
+ const c=SY.cfg,fs=(await r.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json')&&f.name!==c.id+'.json');
+ let mudou=Object.keys(SY.cache).length!==fs.length;const keep={};
+ for(const f of fs){const k=SY.cache[f.name];if(k&&k.sha===f.sha){keep[f.name]=k;continue}
+  const x=await fetch(`https://api.github.com/repos/${c.repo}/contents/${f.path}?ref=${encodeURIComponent(c.branch||'main')}`,{headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28'},cache:'no-store'});
+  if(!x.ok)throw new Error(errHttp(x.status));keep[f.name]={sha:f.sha,o:await x.json()};mudou=true}
+ SY.cache=keep;SY.nOut=fs.length;
+ if(mudou){SY.outros=Object.values(keep).flatMap(({o})=>(o.dados||[]).map(d=>({...d,setor:d.setor==='salgados'?'lanchonete':d.setor,_ro:1,_ap:o.nome||o.id})));
+  try{localStorage.setItem('sync_outros',JSON.stringify(SY.outros))}catch(e){}}
+ return mudou}
+function podeRender(){const a=document.activeElement;return ['inicio','setor','secao','rel'].includes(st.tela)&&!st.remP&&!st.conf&&!st.senha&&!st.admin&&!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))}
+async function sincronizar(){if(!sOn()||SY.busy)return;SY.busy=true;statusUpd();const c=SY.cfg;let erro='',mudou=false;
+ try{const p=await puxarCat();mudou=p.mudou;if((AJ.upd||0)>p.upd)SY.catPend=true;
   if(SY.pend){await enviar(`data/${c.id}.json`,{id:c.id,nome:c.nome,atualizado:new Date().toISOString(),dados},'shaD','sync '+c.nome);SY.pend=false}
-  if(SY.catPend){await enviar('config/produtos.json',AJ,'shaC','catálogo de produtos');SY.catPend=false}
-  SY.msg='Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
-  if(p.mudou&&['setor','secao','qtd'].includes(st.tela)&&!st.remP&&!st.admin)render()}
- catch(e){SY.msg=(navigator.onLine?e.message:'Sem internet')+' · tentará de novo'}
- finally{SY.busy=false;statusUpd()}}
+  if(SY.catPend){await enviar('config/produtos.json',AJ,'shaC','catálogo de produtos');SY.catPend=false}}
+ catch(e){erro=e.message}
+ try{if(await puxarOutros())mudou=true}catch(e){erro=erro||e.message}
+ SY.msg=erro?((navigator.onLine?erro:'Sem internet')+' · tentará de novo'):'Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+SY.nOut+' outro(s) aparelho(s)';
+ SY.busy=false;statusUpd();if(mudou&&podeRender())render()}
 
 // lançamentos antigos do setor Salgados passam a ficar em Lanchonete / Salgados
 if(dados.some(d=>d.setor==='salgados')){dados.forEach(d=>{if(d.setor==='salgados')d.setor='lanchonete'});salvar()}
@@ -137,7 +152,7 @@ let st={dest:null,tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
 function ir(o){Object.assign(st,o);render();scrollTo(0,0)}
-function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}</td><td class="n">${fmt(d.qtd,d.un)}</td><td><button class="del" onclick="st.conf=${d.id};render()">Excluir</button></td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
+function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}${d._ro?` <span class="cod">· ${esc(d._ap)}</span>`:''}</td><td class="n">${fmt(d.qtd,d.un)}</td><td>${d._ro?'':`<button class="del" onclick="st.conf=${d.id};render()">Excluir</button>`}</td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
 function modalDel(){const d=dados.find(x=>x.id===st.conf);return d?`<div class="modal" onclick="if(event.target===this){st.conf=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Excluir lançamento?</h2><p><b>${esc(d.produto)}</b> · ${fmt(d.qtd,d.un)}<br>${esc(d.resp||'-')} às ${d.hora}</p><p class="sub">Esta ação não pode ser desfeita. Digite a senha para excluir.</p><input id="dp" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Senha" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')apagarSenha(${d.id})"><p id="dpErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p><div class="bar" style="margin-top:14px"><button class="btn" style="background:#B71C1C" onclick="apagarSenha(${d.id})">Sim, excluir</button><button class="btn sec" onclick="st.conf=null;render()">Cancelar</button></div></div></div>`:''}
 function gridProd(){
  const s=SETORES[st.setor].sec[st.secao];const b=st.busca.trim().toUpperCase();
@@ -149,12 +164,12 @@ function render(){
  if(st.tela==='inicio'){
   st.admin=false;
   a.innerHTML=`<header class="hero"><h1>Controle de produção</h1><p>Escolha o seu setor para lançar a produção de hoje, ${dataBR(hoje())}.</p></header>
-  <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${dados.filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
+  <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${todos().filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
   <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>
-  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button>${modalSenha()}`;
+  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><div class="bar"><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button></div>${modalSenha()}`;
   if(st.senha)$('sp').focus();
  }else if(st.tela==='setor'){
-  const s=SETORES[st.setor];const lanc=dados.filter(d=>d.setor===st.setor&&d.data===hoje());
+  const s=SETORES[st.setor];const lanc=todos().filter(d=>d.setor===st.setor&&d.data===hoje());
   a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Voltar aos setores</button></div>
   <h1>${s.em} ${s.nome}</h1><p class="sub">Departamento ${s.dep}. Toque na seção do produto.</p>
   <div class="grid">${Object.entries(s.sec).map(([c,x])=>`<button class="tile" onclick="ir({tela:'secao',secao:'${c}',busca:''})"><span class="cod">Seção ${c}</span><b>${esc(x.nome)}</b><span>${x.prod.length} produtos · ${lanc.filter(d=>d.secao===c).length} lançados hoje</span></button>`).join('')}</div>
@@ -162,7 +177,7 @@ function render(){
   <p><button class="btn sec" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'${st.setor}'})">Relatório do setor</button></p>${modalDel()}`;
   if(st.conf&&$('dp'))$('dp').focus();
  }else if(st.tela==='secao'){
-  const s=SETORES[st.setor],x=s.sec[st.secao];const lanc=dados.filter(d=>d.setor===st.setor&&d.secao===st.secao&&d.data===hoje());
+  const s=SETORES[st.setor],x=s.sec[st.secao];const lanc=todos().filter(d=>d.setor===st.setor&&d.secao===st.secao&&d.data===hoje());
   a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'setor',busca:''})">Voltar às seções</button>${st.admin?`<button class="btn" style="background:#555" onclick="st.admin=false;render()">Sair da edição</button>`:`<button class="btn sec" onclick="st.senha=true;st.dest=null;render()">Adicionar / remover produtos</button>`}</div>
   <h1>${esc(x.nome)}</h1><p class="sub">${s.em} ${s.nome} · Seção ${st.secao} · Toque no produto que você produziu.</p>
   ${st.admin?painelAdmin():''}<input class="field search" type="search" placeholder="Buscar por código ou nome do produto" value="${esc(st.busca)}" oninput="buscar(this.value)">
@@ -202,7 +217,7 @@ function render(){
   <p class="sub" style="margin:10px 0 0">“Imprimir” baixa o PDF em A4 já pronto para impressão: ao abrir o arquivo, a janela de impressão aparece. Para um setor só, escolha o setor no filtro acima.</p>
   ${DL?'':'<p class="sub" style="margin:8px 0 0;color:var(--pri)">Se os botões não baixarem o arquivo, abra esta página pelo link do artefato no navegador (Chrome ou Edge) e tente de novo.</p>'}</div></div>
   <div class="rep"><h1>Relatório de produção</h1><p class="sub">Data: ${dataBR(st.dataRel)}</p>
-  ${sets.map(k=>{const l=dados.filter(d=>d.setor===k&&d.data===st.dataRel);const g=agrupar(k,l);const t=totais(l);
+  ${sets.map(k=>{const l=todos().filter(d=>d.setor===k&&d.data===st.dataRel);const g=agrupar(k,l);const t=totais(l);
    return `<div class="sector-rep"><div class="bar"><h3 style="flex:1">${SETORES[k].em} ${SETORES[k].nome}</h3>${l.length&&st.filtro==='todos'?`<button class="btn sec noprint" onclick="pdfSetor('${k}')">Salvar PDF</button>`:''}</div>${l.length?`<div class="wrap"><table><tr><th>Código</th><th>Produto</th><th>Lançamentos</th><th style="text-align:right">Total produzido</th></tr>${g.map(s=>`<tr class="sech"><th colspan="4">${esc(s.nome)}</th></tr>${s.itens.map(x=>`<tr><td>${x.cod||'-'}</td><td>${esc(x.p)}</td><td>${x.n}</td><td class="n">${fmt(x.q,x.un)}</td></tr>`).join('')}`).join('')}<tr><th colspan="3">Total do setor</th><th style="text-align:right">${t}</th></tr></table></div>`:'<p class="empty">Sem produção registrada.</p>'}</div>`}).join('')}</div>`;
  }
 }
@@ -291,7 +306,7 @@ async function pdfSetor(k,imprimir){
  const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});const sets=k==='todos'?Object.keys(SETORES):[k];
  sets.forEach((s,i)=>{
   if(i)doc.addPage();
-  const l=dados.filter(d=>d.setor===s&&d.data===st.dataRel);const g=agrupar(s,l);
+  const l=todos().filter(d=>d.setor===s&&d.data===st.dataRel);const g=agrupar(s,l);
   doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Relatório de produção - '+SETORES[s].nome,15,20);
   doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text('Data: '+dataBR(st.dataRel)+'   ·   Departamento '+SETORES[s].dep,15,28);
   let y=42;const cab=()=>{doc.setFont('helvetica','bold');doc.text('Código',15,y);doc.text('Produto',38,y);doc.text('Lanç.',150,y);doc.text('Total',195,y,{align:'right'});doc.line(15,y+2,195,y+2);doc.setFont('helvetica','normal');y+=9};
@@ -313,7 +328,7 @@ async function pdfSetor(k,imprimir){
 }
 render();
 if(sOn())sincronizar();
-setInterval(()=>{if(!document.hidden)sincronizar()},60000);
+setInterval(()=>{if(!document.hidden)sincronizar()},30000);
 addEventListener('online',sincronizar);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 </script>
