@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Controle de Produção</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#C62828">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Produção">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="claude:search" content="Aplicativo de controle de produção para padaria, confeitaria, cozinha e lanchonete com salgados. O funcionário escolhe o setor, depois a seção, o produto pelo código e descrição e lança a quantidade produzida em kg ou unidades. Gera relatório diário por setor, com botão para salvar o PDF de cada setor ou de todos, e opção de imprimir. Visual limpo com botões grandes para tablet. Um modo de edição protegido por senha permite excluir lançamentos e adicionar, editar e remover produtos de cada seção.">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;900&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{--bg:#FBF3F3;--card:#fff;--ink:#2A1416;--mut:#7D5A5D;--line:#F0D6D7;--pri:#C62828;--acc:#F2C14E;--ok:#2E8B57;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#1A0F10;--card:#2A1719;--ink:#F7ECEC;--mut:#C09A9C;--line:#4D2A2D;--pri:#E04848;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#1A0F10;--card:#2A1719;--ink:#F7ECEC;--mut:#C09A9C;--line:#4D2A2D;--pri:#E04848;color-scheme:dark}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Nunito,system-ui,sans-serif}
+main{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:2rem;font-weight:900;margin:8px 0 4px}h2{font-size:1.4rem;margin:24px 0 10px}
+p.sub{color:var(--mut);margin:0 0 20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.tile{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:18px 14px;font:inherit;color:var(--ink);text-align:left;cursor:pointer;min-height:96px}
+.tile:hover,.tile:focus-visible{border-color:var(--pri);outline:none}
+.tile b{display:block;font-size:1.1rem}.tile span{color:var(--mut);font-size:.9rem}
+.tile .em{font-size:2rem;display:block;margin-bottom:6px}
+.grid.setores{grid-template-columns:repeat(2,1fr);gap:16px}
+.hero{background:var(--pri);color:#fff;border-radius:18px;padding:30px 26px;margin:8px 0 18px}
+.hero h1{color:#fff;font-size:clamp(2.2rem,6vw,3.4rem);line-height:1.1;margin:0 0 8px}
+.hero p{margin:0;font-size:1.15rem;opacity:.92}
+.setores .tile{min-height:180px;padding:26px 22px;border-radius:18px}
+.setores .tile .em{font-size:3.4rem;margin-bottom:12px}
+.setores .tile b{font-size:1.6rem}
+.setores .tile span:not(.em){font-size:1.05rem}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{font:inherit;font-weight:700;border:0;border-radius:10px;padding:12px 18px;cursor:pointer;background:var(--pri);color:#fff}
+.btn.sec{background:transparent;color:var(--pri);border:2px solid var(--pri)}
+h1{color:var(--pri)}
+.btn.big{font-size:1.1rem;width:100%;padding:16px}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:20px}
+.qty{display:flex;gap:8px;align-items:center;margin:14px 0}
+.qty input{flex:1;font:inherit;font-size:2rem;font-weight:900;text-align:center;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
+.qty button{width:56px;height:56px;font-size:1.6rem}
+label{display:block;font-weight:700;margin-top:10px}
+.field{font:inherit;width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:4px}
+.unit{display:inline-block;background:#9C5A00;color:#fff;border-radius:6px;padding:2px 8px;font-weight:900;font-size:.85rem}
+.wrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card)}
+th,td{padding:10px;border-bottom:1px solid var(--line);text-align:left}
+th{color:var(--mut);font-size:.9rem}td.n{text-align:right;font-weight:700}
+.del{background:none;border:0;color:#C0392B;font:inherit;cursor:pointer;font-weight:700}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.modal .panel{max-width:420px;width:100%}
+.toast{z-index:30;position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ok);color:#fff;padding:12px 20px;border-radius:10px;font-weight:700;display:none}
+.search{font-size:1.1rem;margin:0 0 14px}
+.cod{display:inline-block;color:var(--mut);font-size:.85rem;font-weight:700;margin-bottom:4px}
+tr.sech th{background:var(--bg);color:var(--ink);font-size:.95rem}
+.tile.rm{border-color:#C0392B}.tagdel{display:inline-block;margin-top:6px;background:#C0392B;color:#fff;border-radius:6px;padding:2px 8px;font-weight:900;font-size:.85rem}
+.admin{margin:0 0 16px}.admin .row{display:grid;grid-template-columns:1fr 2fr 110px auto;gap:8px;align-items:end}
+@media(max-width:640px){.admin .row{grid-template-columns:1fr 1fr}}
+.empty{color:var(--mut);padding:16px 0}
+.rep h3{margin:22px 0 6px;font-size:1.2rem}
+@page{size:A4;margin:15mm}
+@media print{.noprint{display:none!important}body{background:#fff;color:#000}main{max-width:none;padding:0}table{background:#fff}th,td{border-color:#999;color:#000}.rep h3{break-after:avoid}.sector-rep{break-inside:avoid}}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="toast" id="toast"></div>
+<script>
+const CAT={"confeitaria":{"1004":{"nome":"BOLOS","prod":[["621680","BOLO PUDIM PAULISTA KG","kg"],["732860","MINI BOLO ABACAXI PAULISTA 400G","und"],["732864","MINI BOLO BAUNILHA PAULISTA 400G","und"],["728389","MINI BOLO CENOURA PAULISTA 400G","und"],["728387","MINI BOLO CHOCOLATE PAULISTA 400G","und"],["728388","MINI BOLO COCO PAULISTA 400G","und"],["676887","MINI BOLO CONF PAULISTA UN","und"],["734426","MINI BOLO FORMIGUEIRO","und"],["728386","MINI BOLO LARANJA PAULISTA 400G","und"],["730453","MINI BOLO MARACUJA CREM PAULISTA 400G","und"],["729117","MINI BOLO MILHO CREM PAULISTA 400G","und"],["728390","MINI BOLO MILHO PAULISTA 400G","und"],["734265","MINI BOLO NUVEM PAULISTA","und"],["676886","MINI BOLO PAULISTA 400G","und"],["733305","MINI BOLO PUDIM CENOURA","und"],["733463","MINI BOLO PUDIM CHOCOLATE","und"],["733310","MINI BOLO PUDIM COCO","und"],["733354","MINI BOLO PUDIM CUPUAÇU","und"],["733353","MINI BOLO PUDIM MARACUJA","und"],["733352","MINI BOLO PUDIM MILHO","und"],["733332","MINI BOLO PUDIM MORANGO","und"],["732914","MINI TORTA PAULISTA","und"],["620925","PUDIM KG","kg"],["620048","PUDIM PAULISTA 130G","und"],["8991","TARTELETE DE LIMAO","und"],["710631","TORTA DE LIMAO PAULISTA KG","kg"]]},"1007":{"nome":"DOCERIA","prod":[["713139","17 CORACAO 550G BALLERINE","und"],["712846","5 CORACOES BALLERINE 520G","und"],["41913","ALFAJOR PAULISTA UND","und"],["713140","ALMA GEMEA 480G BALLERINE","und"],["712844","ANJO 220G BALLERINE","und"],["620945","BANOFFE PAULISTA","und"],["620097","BOLO CASEIRO PAULISTA KG","kg"],["629696","BOLO DE ABACAXI PAULISTA KG","kg"],["621087","BOLO DE MACAXEIRA PAULISTA KG","kg"],["659198","BOLO DE MILHO PAULISTA KG","kg"],["709973","BOLO MACAXEIRA CARAMELIZADO KG","kg"],["19487","BOLO PODRE PAULISTA KG","kg"],["657235","BOLO POTE PAULISTA GD UN","und"],["48163","BOLO POTE PAULISTA PQ UN","und"],["623948","BOLO VULCAO PAULISTA KG","kg"],["659390","BOMBA DE CHOCOLATE KG","kg"],["728328","BRIGADEIRAO CREMOSO PAULISTA KG","kg"],["715179","BROWNIE PAULISTA KG","kg"],["706701","CHOCOLATE PAULISTA UND","und"],["714770","CORACAO BALLERINE 500G","und"],["713142","CORACAO OND 250G BALLERINE","und"],["718141","CORACAO PEQ 150G BALLERINE","und"],["712847","CUPCAKE BALLERINE 600G","und"],["623646","DOCE PAULISTA CUPUACU","kg"],["620432","DOCES UND","und"],["621471","DOCINHO KG","kg"],["712849","ESTRELA BALLERINE 470G","und"],["718142","FESTA JUNINA 850G BALLERINE","und"],["675624","GOTAS CHOCOLATE LEVAPAN 1.01KG","und"],["712850","I LOVE PAI 370G BALLERINE","und"],["702458","KIT FESTA INF DOCES","und"],["712843","LOVE 720G BALLERINE","und"],["718140","LOVE MAE 580G BALLERINE","und"],["659391","MACA DO AMOR","und"],["719986","MORANGO CRAVEJADO KG","und"],["12551","MOUSSE BACURI PAULISTA","und"],["720570","MOUSSE DE MORANGO KG","kg"],["620947","MOUSSE SABORES POTE PEQ","und"],["620666","OVO DE COLHER PAULISTA","und"],["708555","PACOQUINHA PAULISTA KG","kg"],["708556","PE DE MOLEQUE PAULISTA 70G","und"],["728327","PETIT GATEAU PAULISTA 60G","und"],["713141","PISCINA 1,2KG BALLERINE","und"],["718143","PISCINA BALLERINE 650G","und"],["706702","POTE CHOC PASC PAULISTA","und"],["712845","QUEBRA CAB COR BALLERINE 540G","und"],["721117","QUINDIM PAULISTA KG","kg"],["712851","RETANGULAR 950G BALLERINE","und"],["712016","SLICE CAKE PAULISTA 300G","und"],["621104","TORTA SALGADA PAULISTA KG","kg"],["712848","TRANCADA BALLERINE 950G","und"],["657237","TRUFA SABORES PAULISTA UND","und"],["659200","TRUFAS PAULISTA","und"]]},"1011":{"nome":"TORTAS PAULISTA","prod":[["732845","BOLO FATIA PAULISTA","und"],["631240","MONO PORÇAO PAULISTA","und"],["732919","MONO PORÇAO PAULISTA UN","und"],["732918","MONOCAKE PAULISTA UN","und"],["657592","ROCAMBOLE SALGADO PAULISTA KG","kg"],["621421","TORTA ALEMA PAULISTA KG","kg"],["620066","TORTA DOCE KG","kg"],["683500","TORTA ZERO LACTOSE KG","kg"]]}},"cozinha":{"710":{"nome":"RESTAURANTE","prod":[["33661","ARROZ BC PAULISTA","und"],["625838","ARROZ C/GALINHA PAULISTA KG","kg"],["697087","ARROZ PARAENSE PAULISTA KG","kg"],["629379","ARROZ SABORES PAULISTA","kg"],["697096","BACALHAU PAULISTA KG","kg"],["621099","BUFFET CAFE PAULISTA KG","kg"],["620380","BUFFET KG","kg"],["621101","BUFFET PROTEINA KG","kg"],["638452","BUFFET TIPICAS PAULISTA KG","und"],["620510","CALDO DE FGO PORCAO","und"],["715649","CALDO DE PEIXE MIX","und"],["697091","CAMARAO EMPANADO PAULISTA KG","kg"],["697092","CAMUSQUIM PAULISTA KG","kg"],["697101","CARNE DE SOL PAULISTA KG","kg"],["620764","CARURU PAULISTA KG","kg"],["710853","CHARQUE NA CHAPA KG","kg"],["620435","CUSCUZ DE MILHO PAULISTA UN","und"],["697098","DOBRADINHA PAULISTA KG","kg"],["697097","EMPADAO PAULISTA UN","und"],["652897","FAROFA AMARELA PAULISTA BUFFET KG","kg"],["858","FAROFA BC PAULISTA BUFFET KG","kg"],["634033","FAROFA TEMPERADA PAULISTA KG","kg"],["656950","FEIJAO CARIOCA PAULISTA KG","kg"],["684977","FEIJAO PRETO PAULISTA KG","kg"],["683501","FEIJAO TROPEIRO PAULISTA KG","kg"],["649020","FEJAO CAUPI/TROP KG","kg"],["710854","FRANGO A MILANESA KG","kg"],["697293","FRANGO TEMPERADO PAULISTA UND","und"],["697094","FRICASSE PAULISTA UND","und"],["710857","ISCA DE FRANGO C/LEGUMES KG","kg"],["697088","LASANHA PAULISTA KG","kg"],["622825","LASANHA PAULISTA UND","und"],["697102","LING RECHEADA PAULISTA KG","kg"],["622870","MACARRONADA PAULISTA UND","und"],["710856","MAMINHA DE FORNO KG","kg"],["632995","MANICOBA KG","kg"],["677448","MINGAU DE TAPIOCA KG","kg"],["624633","MINGAU PAULISTA KG","und"],["697093","PANQUECA PAULISTA KG","kg"],["697099","PIZZA PAULISTA KG","kg"],["620505","PRATO EXECUTIVO","und"],["620381","PRATO EXECUTIVO (FUNCIONARIO)","und"],["664730","PRATO EXECUTIVO PEIXE","und"],["635695","PURE PAULISTA KG","kg"],["710855","RABADA KG","kg"],["620058","RODIZIO PIZZA 01 PESSOA","und"],["707291","SALADA ABOBRINHA FATIADA KG","kg"],["707289","SALADA CRUA A. A. T. KG","kg"],["707290","SALADA CRUA B. C. F. KG","kg"],["707288","SALADA CRUA B.C KG","kg"],["632921","SALADA CRUA COZ PAULISTA KG","und"],["635964","SALADA CRUA PAULISTA KG","kg"],["697095","SALPICAO PAULISTA UND","und"],["620509","SOPA DE CARANGUEIJO/CAMARAO UND","und"],["620507","SOPA KG","kg"],["697089","STROGONOFF PAULISTA KG","kg"],["697090","SUFLER PAULISTA KG","kg"],["620946","TAPIOCA MOLHADA UND","und"],["697291","TEMPURA PAULISTA KG","kg"],["697100","TORTAS PAULISTA KG","kg"],["674893","VATAPA PAULISTA UN","und"]]}},"lanchonete":{"1002":{"nome":"LANCHONETE","prod":[["700052","ARROZ BC PAULISTA","und"],["709133","BARCA JUNINA PAULISTA UND","und"],["620746","BATATA FRITA GRANDE PAULISTA UND","und"],["620745","BATATA FRITA PAULISTA 120G","und"],["620761","BOLINHO DE BACALHAU PAULISTA 120G","und"],["620022","CANJIQUINHA PAULISTA UND","und"],["620028","CHOCOLATE QUENTE PAULISTA 200ML","und"],["712813","COMB X FRANGO+REFR 200ML","und"],["713186","COMBO HAMB FRANGO+1-REFR 200ML+ BATATA","und"],["665212","COMBO HAMB PAULISTA + SUCO 200ML+ BATATA","und"],["671261","COMBO KIDS","und"],["620647","COXINHA DE CAMARAO PAULISTA 130G","und"],["620659","COXINHA DE CARANGUEJO PAULISTA 130G","und"],["620646","COXINHA DE CARNE PAULISTA 140G","und"],["668880","COXINHA DE CHARQUE PAULISTA 130G","und"],["620429","COXINHA DE FGO PAULISTA 140G","und"],["715047","COXINHA DE PERU 140G","und"],["668882","COXINHA PARAENSE PAULISTA 130G","und"],["620482","EGGS BURGUER PAULISTA UND","und"],["630903","EMPADA PAULISTA CAMARAO","und"],["620430","EMPADA PAULISTA CARNE","und"],["623660","FOCCACIA PAULISTA FRANGO","und"],["29172","FOCCACIA PAULISTA QUE/PRESU","und"],["9765","FOCCACIA PAULISTA SALSI/CALAB","und"],["620480","HAMBURGUER PAULISTA UND","und"],["666195","KIT FESTA (TORTA/SALG 50UN/DOCI 50UN) C/","und"],["729040","KIT FESTA (TORTA/SALG 50UN/DOCI 50UND)S/","und"],["666194","KIT FESTA 50 MINI SAL, 25 DOCES, 1 TORTA","und"],["620485","LANCHE BIG PAULISTA","und"],["620668","MILK SHAKE 300ML","und"],["620803","MILK SHAKE 500ML","und"],["660265","MILKSHAKE 300ML + FRITAS PORC P","und"],["645888","MINI KIBE CONG KG","kg"],["668883","MINI SALG CONG CALABRESA PAULISTA KG","und"],["621235","MINI SALG CONG CARNE PAULISTA KG","kg"],["8083","MINI SALG CONG CHARQUE KG","kg"],["624538","MINI SALG CONG CHARQUE PAULISTA KG","kg"],["629694","MINI SALG CONG FRANGO PAULISTA KG","kg"],["624537","MINI SALG CONG PAULISTA KG","kg"],["649786","MINI SALG CONG QUEIJO PAULISTA KG","kg"],["620503","MINI SALG CONG QUEIJO/PRES PAULISTA KG","kg"],["626125","MINI-HAMBURGUER KG","kg"],["620041","MISTO QUENTE PAULISTA UND","und"],["621088","MIX DE FRUTAS TROPICAIS KG","kg"],["620650","PAO C/ OVO PAULISTA UND","und"],["620656","PAO C/ QUEIJO CUIA PAULISTA UND","und"],["620649","PAO C/ QUEIJO PAULISTA UND","und"],["620820","PAO C/ QUEIJO/PRESUNTO/OVO UND","und"],["620657","PAO C/ SALAME PAULISTA UND","und"],["622724","PAO C/OVO E QUEIJO PAULISTA UND","und"],["624628","PAO C/QUEIJO + CAFE COM LEITE 200ML","und"],["620504","PIPOCA PAULISTA UND","und"],["674539","PIZZA PAULISTA GD+ REFR COCA COLA PET 2","und"],["674535","PIZZA PAULISTA GD+ REFR FANTA LARANJA 2","und"],["674540","PIZZA PAULISTA GD+ REFR FANTA UVA PET 2","und"],["620031","QUEIJO QUENTE PAULSITA UND","und"],["645502","RODIZIO DE HAMBURGUER","und"],["620070","SALADA DE FRUTAS 150ML","und"],["620648","SALGADINHO KG","kg"],["620645","SALGADO KIBE PAULISTA 120G","und"],["649978","SALGADO MEDIO CALABRESA PAULISTA 70G","und"],["649977","SALGADO MEDIO CARNE PAULISTA 80G","und"],["715048","SALGADO MEDIO DE PERU 90G","und"],["649976","SALGADO MEDIO FRANGO PAULISTA 90G","und"],["30503","SALGADO MEDIO KIBE PAULISTA 60G","und"],["15682","SALGADO MEDIO QUEIJO PAULISTA 70G","und"],["16618","SALGADO MEDIO QUEIJO/PRES PAULISTA 70G","und"],["621391","SORVETE 1 BOLA PAULISTA","und"],["621392","SORVETE 2 BOLAS PAULISTA","und"],["621393","SORVETE CASCAO 1 BOLA","und"],["621396","SORVETE COPO 2 BOLAS","und"],["626059","SORVETE ISOPOR 1 L","und"],["626058","SORVETE ISOPOR 500ML","und"],["620030","SUCO DE LARANJA NATURAL 300ML","und"],["621105","SUCO DE LARANJA NATURAL 500ML","und"],["634721","SUCO DO BUFFET GRATIS","und"],["715343","SUCO PAULIST UVA GRF 200ML","und"],["715342","SUCO PAULIST UVA GRF 300ML","und"],["715344","SUCO PAULIST UVA GRF 500ML","und"],["708289","SUCO PAULISTA 1L GRF","und"],["703128","SUCO PAULISTA GRF 300ML","und"],["708288","SUCO PAULISTA GRF 500ML","und"],["620760","SUCO SABORES (REFRESCO) 200ML","und"],["718131","SUCO SABORES PAULISTA 200ML","und"],["620029","SUCO SABORES PAULISTA 300ML","und"],["626122","SUNDAE","und"],["621678","VITAMINA DE FRUTAS","und"],["667938","VITAMINA DE GUARANA AMAZONIA","und"],["620481","X BURGUER PAULISTA UND","und"],["620483","X FRANGO PAULISTA UND","und"],["56154","X-FILE BURGUER","und"]]},"1008":{"nome":"CAFE DA MANHA","prod":[["620024","CAFE C/ LEITE PAULISTA 200ML","und"],["696981","CAFE CAPPUCCINO ALPINO NESCAFE","und"],["696980","CAFE CAPPUCCINO NESCAFE","und"],["696988","CAFE CARIOCA/AMERICANO NESCAFE","und"],["696983","CAFE COM LEITE NESCAFE","und"],["696982","CAFE CURTO NESCAFE","und"],["696979","CAFE EXPRESSO GRAOS NESCAFE","und"],["696989","CAFE NESCAU C/LEITE NESCAFE","und"],["620390","CAFE PAULISTA (FUNCIONARIO)","und"],["620020","CAFE PRETO PAULIUSTA 200ML","und"],["620387","PAO COM MANTEIGA PAULISTA UND","und"],["620699","TAPIOCA C/ MANTEIGA PAULISTA UND","und"],["646122","TAPIOCA C/ QUEIJO CUIA PAULISTA","und"],["620701","TAPIOCA C/ QUEIJO E PRESUNTO UND","und"],["620700","TAPIOCA C/ QUEIJO UND","und"],["631242","TAPIOCA C/ QUEIJO/PRESUNTO/OVO","und"],["623569","TAPIOCA C/ SALAME PAULISTA","und"],["621323","TAPIOCA C/OVO PAULISTA","und"],["27922","TAPIOCA C/QUEIJO CUIA PAULISTA","und"],["5919","TAPIOCA PAULISTA C/ GOIABADA","und"],["30025","TAPIOCA PAULISTA C/COCO SECO","und"],["637456","TAPIOCA PAULISTA C/COCO SECO LEITE COND","und"],["622681","TAPIOCA PAULISTA DOCE QUE/COCO/LEITE","und"],["16048","TAPIOCA PAULISTA ROMEU E JULIETA (Q/G)","und"]]}},"padaria":{"709":{"nome":"PADARIA","prod":[["30447","BISC SALG MESCLADO PAULISTA KG","kg"],["666445","CONE TRUFADO PAULISTA 80g","und"],["7092","ESFIRRA PAULISTA FRANGO","und"],["620431","FARINHA DE ROSCA PAULISTA KG","kg"],["622497","PANETONE PAULISTA KG","kg"],["2964","PAO AUSTRALIANO PAULISTA KG","kg"],["625759","PAO BISNAGUINHA PAULISTA KG","kg"],["622721","PAO BRIOCHE PAULISTA KG","kg"],["620473","PAO CASEIRO PAULISTA KG","kg"],["629691","PAO CASSETINHO PAULISTA KG","kg"],["622725","PAO DE BATATA PAULISTA KG","kg"],["620042","PAO DE CHA PAULISTA KG","kg"],["59801","PAO DE FORMA P/TORTA PAULISTA UN","und"],["620944","PAO DE FORMA PAULISTA KG","kg"],["620061","PAO DE LEITE PAULISTA KG","kg"],["620063","PAO DE MILHO PAULISTA KG","kg"],["711027","PAO DE QUEIJO RECH CATUPIRY PAULIST UN","und"],["620964","PAO DE ROSA PAULISTA KG","kg"],["621103","PAO DOCE PAULISTA KG","kg"],["627364","PAO ESPECIAL PAULISTA KG","kg"],["620033","PAO FRANCES PAUISTA KG","kg"],["620474","PAO HAMBU C/GEN PT/BC PAULISTA KG","kg"],["620036","PAO HAMBURGUER PAULISTA KG","kg"],["623644","PAO INTEGRAL 12 GRAOS PAULISTA KG","kg"],["622723","PAO INTEGRAL CENTEIO PAULISTA KG","kg"],["620052","PAO INTEGRAL PAULISTA KG","kg"],["620948","PAO ROSETA PAULISTA KG","kg"],["621237","PAO SALADINHA PAULISTA KG","kg"],["23672","ROSCA NATALINA PAULISTA KG","kg"],["621106","SANDUICHE NATURAL PAULISTA UND","und"],["620523","TORRADA PAULISTA KG","kg"],["620524","TORRADA PAULISTA OREGANO/MANT KG","kg"]]},"1009":{"nome":"BISCOITOS PAULISTA","prod":[["28939","BISC PAULISTA CEBOLA CHEI VERD","kg"],["26243","BISC PAULISTA PIMENTA ALHO","kg"],["620037","BISCOITO DOCE PAULISTA KG","kg"],["22414","BISCOITO MOCHILADO PAULISTA KG","kg"],["13423","BISCOITO SALGADO CALABRESA PAULISTA","kg"],["621102","BISCOITO SALGADO PAULISTA KG","kg"],["620059","BROA DE TAPIOCA PAULSITA UND","kg"],["711272","CHURRO PAULISTA KG","kg"],["620506","EMPADA M PAULISTA UND","und"],["620049","EMPADA PAULISTA 90G","und"],["7081","ESFIRRA DE BACON 140G","und"],["626124","ESFIRRA MINI PAULISTA UND","und"],["620056","ESFIRRA PAULISTA UND","und"],["620046","FOCCACIA PAULISTA UND","und"],["629693","LANCHE PAULISTA UND","und"],["657600","MASSA DE PIZZA PAULISTA KG","und"],["620038","MONTEIRO LOPES PAULISTA KG","kg"],["720956","PAO DE QUEIJO PAULISTA 60G","und"],["620043","PAO DE QUEIJO PAULISTA G","und"],["629692","PASTEL DE BELEM PAULISTA UND","und"],["620050","PASTEL DE FORNO PAULISTA UND","und"],["702079","PASTEL DE FORNO QUEIJ/PRES PAULSITA 130G","und"],["621230","PASTEL DE FORNO QUEIJO PAULISTA 100G","und"],["620068","PASTEL MIL FOLHAS PAULISTA UND","und"],["652492","PASTELZINHO PAULISTA KG","kg"],["57816","PIZZA BROTINHO CALABRESA","kg"],["24300","PIZZA BROTINHO MISTA PAULISTA","kg"],["623891","PIZZA ESPECIAL PAULISTA KG","kg"],["620065","PIZZA FATIA PAULISTA","und"],["620434","PIZZA GRANDE BACON PAULISTA","und"],["2044","PIZZA GRANDE CALABRESA PAULISTA","kg"],["620064","PIZZA GRANDE CAMARAO PAULISTA","kg"],["8086","PIZZA GRANDE CARNE PAULISTA","kg"],["32096","PIZZA GRANDE FRANGO PAULSITA","und"],["31327","PIZZA GRANDE MISTA PAULISTA","und"],["12239","PIZZA GRANDE MUSSARELA","kg"],["8076","PIZZA GRANDE PORTUGUESA PAULISTA","kg"],["620062","PIZZA MEDIA BACON PAULISTA","kg"],["26237","PIZZA MEDIA CALABRESA PAULISTA","kg"],["18444","PIZZA MEDIA CAMARAO PAULISTA","kg"],["2043","PIZZA MEDIA CARNE PAULISTA","kg"],["40726","PIZZA MEDIA FRANGO PAULISTA","kg"],["4474","PIZZA MEDIA MISTA PAULISTA","und"],["620433","PIZZA MEDIA MUSSARELA PAULISTA","kg"],["2045","PIZZA MEDIA PORTUGUESA PAULISTA","kg"],["621324","PIZZA PAULISTA KG","kg"],["620039","QUEIJADINHA PAULISTA KG","kg"],["620069","ROCAMBOLE DOCE PAULISTA KG","kg"],["4480","SALG SEMI FOLHEADO CALABRESA PAULISTA UN","und"],["7080","SALG SEMI FOLHEADO CAMARAO PAULISTA UN","und"],["4476","SALG SEMI FOLHEADO CARNE PAULISTA UN","und"],["4479","SALG SEMI FOLHEADO QUE/PRE PAULISTA UN","und"],["5239","SALG SEMI FOLHEADO SALSC PAULISTA UN","und"],["648507","SALGADO CROISSANT MINI PAULISTA KG","und"],["620044","SALGADO CROISSANT PAULISTA UND","und"],["8909","SALGADO CROKE PAULISTA UND","und"],["32309","SALGADO ORELHA PAULISTA KG","kg"],["620747","SONHO PAULISTA UND","und"],["731318","SUSPIRO PAULISTA KG","kg"]]}}};
+const SETORES={
+ confeitaria:{nome:'Confeitaria',em:'🎂',dep:'102 · DEP. CONFEITARIA',sec:CAT.confeitaria},
+ cozinha:{nome:'Cozinha',em:'🍲',dep:'103 · DEP. RESTAURANTE',sec:CAT.cozinha},
+ lanchonete:{nome:'Lanchonete / Salgados',em:'🥪🥟',dep:'105 · DEP. LANCHONETE',sec:CAT.lanchonete},
+ padaria:{nome:'Padaria',em:'🥖',dep:'104 · DEP. PADARIA',sec:CAT.padaria}
+};
+const RESP={
+ confeitaria:['Rayane Priscila','Dayane Maria','Freelancer'],
+ cozinha:['Alda','Praticia','Salve Regina','Freelancer'],
+ lanchonete:['Dioleno','Stefany','Alice','Dayane','Maria Adriany','Salve Regina','Freelancer'],
+ padaria:['Marcos','Alaf','Samuel','Freelancer']
+};
+const TECNICO='Trabalho de técnico';
+const KEY='producao_v1';let dados=[];
+try{dados=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){dados=[]}
+const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(dados))}catch(e){}};
+// lançamentos antigos do setor Salgados passam a ficar em Lanchonete / Salgados
+if(dados.some(d=>d.setor==='salgados')){dados.forEach(d=>{if(d.setor==='salgados')d.setor='lanchonete'});salvar()}
+const BASE=JSON.parse(JSON.stringify(CAT));const KEYP='produtos_ajustes_v1';const SENHA='529438';let AJ={add:[],rem:[],edit:{}};
+try{AJ=Object.assign({add:[],rem:[],edit:{}},JSON.parse(localStorage.getItem(KEYP)||'{}'))}catch(e){}
+const salvarAJ=()=>{try{localStorage.setItem(KEYP,JSON.stringify(AJ))}catch(e){}};
+function aplicarAjustes(){for(const k in SETORES){const sec={};
+ for(const c in BASE[k])sec[c]={nome:BASE[k][c].nome,prod:BASE[k][c].prod.filter(p=>!AJ.rem.includes(k+'|'+c+'|'+p[0])).map(p=>{const e=AJ.edit[k+'|'+c+'|'+p[0]];return e?[e.cod,e.desc,e.un,2,p[0]]:[p[0],p[1],p[2],0,p[0]]})};
+ AJ.add.filter(x=>x.s===k&&sec[x.sec]).forEach(x=>sec[x.sec].prod.push([x.cod,x.desc,x.un,1,x.cod]));
+ for(const c in sec)sec[c].prod.sort((a,b)=>a[1].localeCompare(b[1]));SETORES[k].sec=sec}}
+aplicarAjustes();
+const hoje=()=>new Date().toLocaleDateString('sv-SE');
+const fmt=(q,u)=>u==='kg'?q.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:3})+' kg':q.toLocaleString('pt-BR')+' und';
+const dataBR=d=>d.split('-').reverse().join('/');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const secNome=(k,s)=>SETORES[k].sec[s]?SETORES[k].sec[s].nome:'';
+let st={tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel:hoje(),filtro:'todos'};
+const $=id=>document.getElementById(id);
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
+function ir(o){Object.assign(st,o);render();scrollTo(0,0)}
+function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}</td><td class="n">${fmt(d.qtd,d.un)}</td><td><button class="del" onclick="st.conf=${d.id};render()">Excluir</button></td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
+function modalDel(){const d=dados.find(x=>x.id===st.conf);return d?`<div class="modal" onclick="if(event.target===this){st.conf=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Excluir lançamento?</h2><p><b>${esc(d.produto)}</b> · ${fmt(d.qtd,d.un)}<br>${esc(d.resp||'-')} às ${d.hora}</p><p class="sub">Esta ação não pode ser desfeita. Digite a senha para excluir.</p><input id="dp" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Senha" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')apagarSenha(${d.id})"><p id="dpErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p><div class="bar" style="margin-top:14px"><button class="btn" style="background:#B71C1C" onclick="apagarSenha(${d.id})">Sim, excluir</button><button class="btn sec" onclick="st.conf=null;render()">Cancelar</button></div></div></div>`:''}
+function gridProd(){
+ const s=SETORES[st.setor].sec[st.secao];const b=st.busca.trim().toUpperCase();
+ const l=s.prod.map((p,i)=>[p,i]).filter(([p])=>!b||p[1].toUpperCase().includes(b)||p[0].includes(b));
+ return l.length?l.map(([p,i])=>`<button class="tile${st.admin?' rm':''}" onclick="${st.admin?`st.cRem=0;st.remP='${p[4]}';render()`:`ir({tela:'qtd',prod:${i}})`}"><span class="cod">Cód. ${p[0]}${p[3]===1?' · novo':p[3]===2?' · editado':''}</span><b>${esc(p[1])}</b><span class="unit">${p[2]}</span>${st.admin?'<br><span class="tagdel">Editar / remover</span>':''}</button>`).join(''):'<p class="empty">Nenhum produto encontrado.</p>'}
+function buscar(v){st.busca=v;$('gp').innerHTML=gridProd()}
+function render(){
+ const a=$('app');
+ if(st.tela==='inicio'){
+  st.admin=false;
+  a.innerHTML=`<header class="hero"><h1>Controle de produção</h1><p>Escolha o seu setor para lançar a produção de hoje, ${dataBR(hoje())}.</p></header>
+  <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${dados.filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
+  <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>`;
+ }else if(st.tela==='setor'){
+  const s=SETORES[st.setor];const lanc=dados.filter(d=>d.setor===st.setor&&d.data===hoje());
+  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Voltar aos setores</button></div>
+  <h1>${s.em} ${s.nome}</h1><p class="sub">Departamento ${s.dep}. Toque na seção do produto.</p>
+  <div class="grid">${Object.entries(s.sec).map(([c,x])=>`<button class="tile" onclick="ir({tela:'secao',secao:'${c}',busca:''})"><span class="cod">Seção ${c}</span><b>${esc(x.nome)}</b><span>${x.prod.length} produtos · ${lanc.filter(d=>d.secao===c).length} lançados hoje</span></button>`).join('')}</div>
+  <h2>Lançados hoje no setor</h2>${tabelaLanc(lanc,'Nenhum lançamento hoje neste setor.')}
+  <p><button class="btn sec" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'${st.setor}'})">Relatório do setor</button></p>${modalDel()}`;
+  if(st.conf&&$('dp'))$('dp').focus();
+ }else if(st.tela==='secao'){
+  const s=SETORES[st.setor],x=s.sec[st.secao];const lanc=dados.filter(d=>d.setor===st.setor&&d.secao===st.secao&&d.data===hoje());
+  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'setor',busca:''})">Voltar às seções</button>${st.admin?`<button class="btn" style="background:#555" onclick="st.admin=false;render()">Sair da edição</button>`:`<button class="btn sec" onclick="st.senha=true;render()">Adicionar / remover produtos</button>`}</div>
+  <h1>${esc(x.nome)}</h1><p class="sub">${s.em} ${s.nome} · Seção ${st.secao} · Toque no produto que você produziu.</p>
+  ${st.admin?painelAdmin():''}<input class="field search" type="search" placeholder="Buscar por código ou nome do produto" value="${esc(st.busca)}" oninput="buscar(this.value)">
+  <div class="grid" id="gp">${gridProd()}</div>
+  <h2>Lançados hoje nesta seção</h2>${tabelaLanc(lanc,'Nenhum lançamento hoje nesta seção.')}${modalDel()}${modalSenha()}${modalRem()}`;
+  if(st.conf&&$('dp'))$('dp').focus();
+  if(st.senha)$('sp').focus();
+ }else if(st.tela==='qtd'){
+  const [cod,nome,un]=SETORES[st.setor].sec[st.secao].prod[st.prod];const passo=un==='kg'?0.5:1;
+  let resp='';try{resp=localStorage.getItem('resp_'+st.setor)||''}catch(e){}
+  const ops=[...RESP[st.setor],TECNICO];
+  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'secao'})">Voltar aos produtos</button></div>
+  <h1>${esc(nome)}</h1><p class="sub">Cód. ${cod} · ${SETORES[st.setor].nome} · ${esc(secNome(st.setor,st.secao))} · medido em <span class="unit">${un}</span></p>
+  <div class="panel"><label for="q">Quantidade produzida (${un})</label>
+  <div class="qty"><button class="btn sec" onclick="ajusta(-${passo})" aria-label="Diminuir">−</button><input id="q" type="number" inputmode="decimal" min="0" step="${un==='kg'?'0.001':'1'}" placeholder="0"><button class="btn sec" onclick="ajusta(${passo})" aria-label="Aumentar">+</button></div>
+  <label for="r">Responsável</label><select id="r" class="field" style="font-size:1.1rem"><option value="">Escolha o responsável</option>${ops.map(n=>`<option ${n===resp?'selected':''}>${n}</option>`).join('')}</select>
+  <p style="margin-top:18px"><button class="btn big" onclick="lancar()">Salvar produção</button></p></div>`;
+  $('q').focus();
+ }else{
+  const sets=st.filtro==='todos'?Object.keys(SETORES):[st.filtro];
+  a.innerHTML=`<div class="noprint"><div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Início</button></div>
+  <div class="bar" style="margin-top:14px"><input type="date" class="field" style="width:auto" value="${st.dataRel}" onchange="ir({dataRel:this.value})">
+  <select class="field" style="width:auto" onchange="ir({filtro:this.value})"><option value="todos">Todos os setores</option>${Object.entries(SETORES).map(([k,s])=>`<option value="${k}" ${st.filtro===k?'selected':''}>${s.nome}</option>`).join('')}</select></div>
+  <div class="panel" style="margin-top:14px"><b>${st.filtro==='todos'?'Todos os setores':SETORES[st.filtro].nome} · ${dataBR(st.dataRel)}</b>
+  <div class="bar" style="margin-top:12px"><button class="btn" onclick="pdfSetor('${st.filtro}')">Salvar PDF (A4)</button><button class="btn sec" onclick="pdfSetor('${st.filtro}',true)">Imprimir</button></div>
+  <p class="sub" style="margin:10px 0 0">“Imprimir” baixa o PDF em A4 já pronto para impressão: ao abrir o arquivo, a janela de impressão aparece. Para um setor só, escolha o setor no filtro acima.</p>
+  ${DL?'':'<p class="sub" style="margin:8px 0 0;color:var(--pri)">Se os botões não baixarem o arquivo, abra esta página pelo link do artefato no navegador (Chrome ou Edge) e tente de novo.</p>'}</div></div>
+  <div class="rep"><h1>Relatório de produção</h1><p class="sub">Data: ${dataBR(st.dataRel)}</p>
+  ${sets.map(k=>{const l=dados.filter(d=>d.setor===k&&d.data===st.dataRel);const g=agrupar(k,l);const t=totais(l);
+   return `<div class="sector-rep"><div class="bar"><h3 style="flex:1">${SETORES[k].em} ${SETORES[k].nome}</h3>${l.length&&st.filtro==='todos'?`<button class="btn sec noprint" onclick="pdfSetor('${k}')">Salvar PDF</button>`:''}</div>${l.length?`<div class="wrap"><table><tr><th>Código</th><th>Produto</th><th>Lançamentos</th><th style="text-align:right">Total produzido</th></tr>${g.map(s=>`<tr class="sech"><th colspan="4">${esc(s.nome)}</th></tr>${s.itens.map(x=>`<tr><td>${x.cod||'-'}</td><td>${esc(x.p)}</td><td>${x.n}</td><td class="n">${fmt(x.q,x.un)}</td></tr>`).join('')}`).join('')}<tr><th colspan="3">Total do setor</th><th style="text-align:right">${t}</th></tr></table></div>`:'<p class="empty">Sem produção registrada.</p>'}</div>`}).join('')}</div>`;
+ }
+}
+function agrupar(k,l){
+ const secs={};
+ l.forEach(d=>{const sk=d.secao||'-';const s=secs[sk]||(secs[sk]={nome:d.secao?('Seção '+d.secao+' · '+(secNome(k,d.secao)||d.secaoNome||'')):'Sem seção',itens:{}});
+  const pk=(d.cod||'')+'|'+d.produto+'|'+d.un;const x=s.itens[pk]||(s.itens[pk]={cod:d.cod,p:d.produto,un:d.un,q:0,n:0});x.q+=d.qtd;x.n++});
+ return Object.keys(secs).sort((a,b)=>a==='-'?1:b==='-'?-1:Number(a)-Number(b)).map(sk=>({nome:secs[sk].nome,itens:Object.values(secs[sk].itens).sort((a,b)=>a.p.localeCompare(b.p))}));
+}
+function totais(l){const kg=l.filter(d=>d.un==='kg').reduce((s,d)=>s+d.qtd,0),und=l.filter(d=>d.un==='und').reduce((s,d)=>s+d.qtd,0);return [kg?fmt(kg,'kg'):'',und?fmt(und,'und'):''].filter(Boolean).join(' + ')}
+function painelAdmin(){
+ const k=st.setor,c=st.secao;const rem=BASE[k][c].prod.filter(p=>AJ.rem.includes(k+'|'+c+'|'+p[0]));
+ return `<div class="panel admin"><b>Modo de edição · ${esc(secNome(k,c))}</b><p class="sub" style="margin:4px 0 8px">Preencha para adicionar um produto nesta seção. Para editar ou remover, toque no produto na lista.</p>
+ <div class="row"><div><label for="nc">Código</label><input id="nc" class="field" inputmode="numeric" placeholder="Ex.: 123456"></div>
+ <div><label for="nd">Descrição</label><input id="nd" class="field" placeholder="Nome do produto"></div>
+ <div><label for="nu">Unidade</label><select id="nu" class="field"><option value="und">und</option><option value="kg">kg</option></select></div>
+ <div><button class="btn" style="margin-top:4px" onclick="addProd()">Adicionar</button></div></div>
+ ${rem.length?`<p style="margin:14px 0 6px"><b>Removidos desta seção</b></p>${rem.map(p=>`<div class="bar" style="margin-bottom:6px"><span style="flex:1">Cód. ${p[0]} · ${esc(p[1])}</span><button class="btn sec" onclick="restProd('${p[0]}')">Restaurar</button></div>`).join('')}`:''}</div>`}
+function modalSenha(){return st.senha?`<div class="modal" onclick="if(event.target===this){st.senha=false;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Senha de edição</h2><p class="sub">Digite a senha para adicionar ou remover produtos.</p>
+ <input id="sp" class="field" type="password" inputmode="numeric" autocomplete="off" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')entrarAdmin()">
+ <p id="spErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p>
+ <div class="bar" style="margin-top:14px"><button class="btn" onclick="entrarAdmin()">Entrar</button><button class="btn sec" onclick="st.senha=false;render()">Cancelar</button></div></div></div>`:''}
+function modalRem(){if(!st.remP)return '';const p=SETORES[st.setor].sec[st.secao].prod.find(x=>x[4]===st.remP);if(!p)return '';
+ return `<div class="modal" onclick="if(event.target===this){st.remP=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Editar produto</h2>
+ <label for="ec">Código</label><input id="ec" class="field" inputmode="numeric" value="${esc(p[0])}">
+ <label for="ed">Descrição</label><input id="ed" class="field" value="${esc(p[1])}">
+ <label for="eu">Unidade</label><select id="eu" class="field"><option value="und" ${p[2]==='und'?'selected':''}>und</option><option value="kg" ${p[2]==='kg'?'selected':''}>kg</option></select>
+ <div class="bar" style="margin-top:16px"><button class="btn" onclick="salvarEdit('${p[4]}')">Salvar alterações</button><button class="btn sec" onclick="st.remP=null;render()">Cancelar</button></div>
+ <hr style="border:0;border-top:2px solid var(--line);margin:18px 0 12px">
+ <p class="sub" style="margin:0 0 10px">Remover tira o produto da lista. Os lançamentos já feitos continuam no relatório.${p[3]===1?'':' Dá para restaurar depois no modo de edição.'}</p>
+ <button class="btn" style="background:#B71C1C" onclick="if(st.cRem){remProd('${p[4]}')}else{st.cRem=1;this.textContent='Toque de novo para confirmar'}">Remover produto</button></div></div>`}
+function entrarAdmin(){if($('sp').value===SENHA){st.senha=false;st.admin=true;render();toast('Modo de edição liberado')}else{$('sp').value='';$('spErr').style.display='block';$('sp').focus()}}
+function addProd(){
+ const k=st.setor,cod=$('nc').value.trim(),desc=$('nd').value.trim().replace(/\s+/g,' ').toUpperCase(),un=$('nu').value;
+ if(!/^\d+$/.test(cod)){toast('Informe o código (somente números)');return}
+ if(!desc){toast('Informe a descrição do produto');return}
+ const ex=Object.entries(SETORES[k].sec).find(([c,x])=>x.prod.some(p=>p[0]===cod));
+ if(ex){toast('Esse código já existe na seção '+ex[0]+' · '+ex[1].nome);return}
+ const rm=Object.keys(BASE[k]).find(c=>AJ.rem.includes(k+'|'+c+'|'+cod));
+ if(rm){toast('Esse código foi removido da seção '+rm+'. Use “Restaurar” nela.');return}
+ AJ.add.push({s:k,sec:st.secao,cod,desc,un});salvarAJ();aplicarAjustes();st.busca='';render();toast('Produto adicionado')}
+function remProd(id){const k=st.setor,c=st.secao;const i=AJ.add.findIndex(x=>x.s===k&&x.sec===c&&x.cod===id);
+ if(i>=0)AJ.add.splice(i,1);else AJ.rem.push(k+'|'+c+'|'+id);salvarAJ();aplicarAjustes();st.remP=null;st.cRem=0;render();toast('Produto removido')}
+function salvarEdit(id){
+ const k=st.setor,c=st.secao,cod=$('ec').value.trim(),desc=$('ed').value.trim().replace(/\s+/g,' ').toUpperCase(),un=$('eu').value;
+ if(!/^\d+$/.test(cod)){toast('Informe o código (somente números)');return}
+ if(!desc){toast('Informe a descrição do produto');return}
+ const ex=Object.entries(SETORES[k].sec).find(([s,x])=>x.prod.some(p=>p[0]===cod&&!(s===c&&p[4]===id)));
+ if(ex){toast('Esse código já existe na seção '+ex[0]+' · '+ex[1].nome);return}
+ const rm=Object.keys(BASE[k]).find(s=>AJ.rem.includes(k+'|'+s+'|'+cod));
+ if(rm){toast('Esse código foi removido da seção '+rm+'. Use “Restaurar” nela.');return}
+ const a=AJ.add.find(x=>x.s===k&&x.sec===c&&x.cod===id);
+ if(a)Object.assign(a,{cod,desc,un});
+ else{const key=k+'|'+c+'|'+id,b=BASE[k][c].prod.find(p=>p[0]===id);
+  if(b&&b[0]===cod&&b[1]===desc&&b[2]===un)delete AJ.edit[key];else AJ.edit[key]={cod,desc,un}}
+ salvarAJ();aplicarAjustes();st.remP=null;st.cRem=0;render();toast('Produto atualizado')}
+function restProd(cod){AJ.rem=AJ.rem.filter(x=>x!==st.setor+'|'+st.secao+'|'+cod);salvarAJ();aplicarAjustes();render();toast('Produto restaurado')}
+function ajusta(v){const i=$('q');i.value=Math.max(0,Math.round(((parseFloat(i.value)||0)+v)*1000)/1000)}
+function lancar(){
+ const q=parseFloat(String($('q').value).replace(',','.'));
+ if(!(q>0)){toast('Informe uma quantidade maior que zero');return}
+ const [cod,nome,un]=SETORES[st.setor].sec[st.secao].prod[st.prod];const r=$('r').value;
+ if(!r){toast('Escolha o responsável');return}
+ try{localStorage.setItem('resp_'+st.setor,r)}catch(e){}
+ dados.push({id:Date.now(),setor:st.setor,secao:st.secao,secaoNome:secNome(st.setor,st.secao),cod,produto:nome,un,qtd:q,resp:r,data:hoje(),hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})});
+ salvar();toast('Produção salva');ir({tela:'secao'});
+}
+function apagarSenha(id){const i=$('dp');if(i&&i.value===SENHA)apagar(id);else if(i){i.value='';$('dpErr').style.display='block';i.focus()}}
+function apagar(id){dados=dados.filter(d=>d.id!==id);st.conf=null;salvar();render();toast('Lançamento excluído')}
+let DL=window.claude?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+try{window.claude?.use?.('downloads').then(d=>{DL=d;if(d&&st.tela==='rel')render()})}catch(e){}
+async function pdfSetor(k,imprimir){
+ if(!window.jspdf){toast('O gerador de PDF não carregou. Recarregue a página.');return}
+ if(!DL){try{DL=await window.claude.use('downloads')}catch(e){}}
+ if(!DL){toast('Este visualizador não permite baixar arquivos. Abra o link do artefato no navegador.');return}
+ const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4',orientation:'portrait'});const sets=k==='todos'?Object.keys(SETORES):[k];
+ sets.forEach((s,i)=>{
+  if(i)doc.addPage();
+  const l=dados.filter(d=>d.setor===s&&d.data===st.dataRel);const g=agrupar(s,l);
+  doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text('Relatório de produção - '+SETORES[s].nome,15,20);
+  doc.setFont('helvetica','normal');doc.setFontSize(11);doc.text('Data: '+dataBR(st.dataRel)+'   ·   Departamento '+SETORES[s].dep,15,28);
+  let y=42;const cab=()=>{doc.setFont('helvetica','bold');doc.text('Código',15,y);doc.text('Produto',38,y);doc.text('Lanç.',150,y);doc.text('Total',195,y,{align:'right'});doc.line(15,y+2,195,y+2);doc.setFont('helvetica','normal');y+=9};
+  cab();
+  if(!l.length)doc.text('Sem produção registrada.',15,y);
+  g.forEach(sec=>{
+   if(y>275){doc.addPage();y=20;cab()}
+   doc.setFont('helvetica','bold');doc.text(sec.nome,15,y);doc.setFont('helvetica','normal');y+=7;
+   sec.itens.forEach(x=>{if(y>280){doc.addPage();y=20;cab()}
+    doc.text(String(x.cod||'-'),15,y);doc.text(doc.splitTextToSize(x.p,108)[0],38,y);doc.text(String(x.n),150,y);doc.text(fmt(x.q,x.un),195,y,{align:'right'});y+=7});
+   y+=2});
+  if(l.length){doc.line(15,y-4,195,y-4);doc.setFont('helvetica','bold');doc.text('Total do setor',15,y+2);doc.text(totais(l),195,y+2,{align:'right'})}
+ });
+ const tot=doc.getNumberOfPages(),ger='Gerado em '+new Date().toLocaleString('pt-BR');
+ for(let p=1;p<=tot;p++){doc.setPage(p);doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(ger,15,290);doc.text('Página '+p+' de '+tot,195,290,{align:'right'})}
+ if(imprimir)doc.autoPrint();
+ try{await DL.save({filename:`producao-${k}-${st.dataRel}${imprimir?'-imprimir':''}.pdf`,data:doc.output('arraybuffer')});toast('Relatório salvo')}
+ catch(e){if(e&&e.code!=='declined')toast('Não foi possível salvar o PDF')}
+}
+render();
+</script>
+</body>
+</html>
