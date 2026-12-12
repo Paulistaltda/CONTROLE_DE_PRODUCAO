@@ -88,12 +88,41 @@ const RESP={
 const TECNICO='Trabalho de técnico';
 const KEY='producao_v1';let dados=[];
 try{dados=JSON.parse(localStorage.getItem(KEY)||'[]')}catch(e){dados=[]}
-const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(dados))}catch(e){}};
+const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(dados))}catch(e){}agendar()};
+// ===== Sincronização com repositório privado do GitHub =====
+let SY={cfg:null,msg:'',busy:false,pend:true,catPend:false,t:null,shaD:null,shaC:null};
+try{SY.cfg=JSON.parse(localStorage.getItem('sync_cfg')||'null')}catch(e){}
+const sOn=()=>!!(SY.cfg&&SY.cfg.token&&SY.cfg.repo);
+const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(r)};
+const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
+const errHttp=s=>s===401?'Token inválido ou expirado':s===403?'Sem permissão ou limite atingido':s===404?'Repositório ou branch não encontrado':'Erro '+s;
+function gh(path,opt={}){const c=SY.cfg;return fetch(`https://api.github.com/repos/${c.repo}/contents/${path}?ref=${encodeURIComponent(c.branch||'main')}`,{method:opt.method||'GET',headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},body:opt.body,cache:'no-store'})}
+async function shaDe(path){const r=await gh(path);if(r.status===404)return '';if(!r.ok)throw new Error(errHttp(r.status));return (await r.json()).sha}
+async function gravar(path,obj,sha,msg){const r=await gh(path,{method:'PUT',body:JSON.stringify({message:msg,content:b64e(JSON.stringify(obj)),branch:SY.cfg.branch||'main',...(sha?{sha}:{})})});
+ if(r.ok)return (await r.json()).content.sha;if(r.status===409||r.status===422)return null;throw new Error(errHttp(r.status))}
+async function enviar(path,obj,key,msg){let s=SY[key];if(s==null)s=await shaDe(path);let n=await gravar(path,obj,s,msg);
+ if(n===null){s=await shaDe(path);n=await gravar(path,obj,s,msg);if(n===null)throw new Error('Conflito, tentará de novo')}SY[key]=n}
+async function puxarCat(){const r=await gh('config/produtos.json');if(r.status===404)return {mudou:false,upd:0};if(!r.ok)throw new Error(errHttp(r.status));
+ const j=await r.json();SY.shaC=j.sha;const d=JSON.parse(b64d(j.content));const upd=d.upd||0;
+ if(upd>(AJ.upd||0)){AJ=Object.assign({add:[],rem:[],edit:{}},d);try{localStorage.setItem(KEYP,JSON.stringify(AJ))}catch(e){}aplicarAjustes();return {mudou:true,upd}}
+ return {mudou:false,upd}}
+function statusTxt(){if(!sOn())return 'Sincronização desativada';if(SY.busy)return 'Sincronizando…';return SY.msg||(SY.pend?'Aguardando sincronizar':'')}
+function statusUpd(){['syst','syst2'].forEach(i=>{const e=document.getElementById(i);if(e)e.textContent=statusTxt()})}
+function agendar(){if(!sOn())return;SY.pend=true;clearTimeout(SY.t);SY.t=setTimeout(sincronizar,2000);statusUpd()}
+async function sincronizar(){if(!sOn()||SY.busy)return;SY.busy=true;statusUpd();const c=SY.cfg;
+ try{const p=await puxarCat();if((AJ.upd||0)>p.upd)SY.catPend=true;
+  if(SY.pend){await enviar(`data/${c.id}.json`,{id:c.id,nome:c.nome,atualizado:new Date().toISOString(),dados},'shaD','sync '+c.nome);SY.pend=false}
+  if(SY.catPend){await enviar('config/produtos.json',AJ,'shaC','catálogo de produtos');SY.catPend=false}
+  SY.msg='Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+  if(p.mudou&&['setor','secao','qtd'].includes(st.tela)&&!st.remP&&!st.admin)render()}
+ catch(e){SY.msg=(navigator.onLine?e.message:'Sem internet')+' · tentará de novo'}
+ finally{SY.busy=false;statusUpd()}}
+
 // lançamentos antigos do setor Salgados passam a ficar em Lanchonete / Salgados
 if(dados.some(d=>d.setor==='salgados')){dados.forEach(d=>{if(d.setor==='salgados')d.setor='lanchonete'});salvar()}
 const BASE=JSON.parse(JSON.stringify(CAT));const KEYP='produtos_ajustes_v1';const SENHA='529438';let AJ={add:[],rem:[],edit:{}};
 try{AJ=Object.assign({add:[],rem:[],edit:{}},JSON.parse(localStorage.getItem(KEYP)||'{}'))}catch(e){}
-const salvarAJ=()=>{try{localStorage.setItem(KEYP,JSON.stringify(AJ))}catch(e){}};
+const salvarAJ=()=>{AJ.upd=Date.now();try{localStorage.setItem(KEYP,JSON.stringify(AJ))}catch(e){}SY.catPend=true;agendar()};
 function aplicarAjustes(){for(const k in SETORES){const sec={};
  for(const c in BASE[k])sec[c]={nome:BASE[k][c].nome,prod:BASE[k][c].prod.filter(p=>!AJ.rem.includes(k+'|'+c+'|'+p[0])).map(p=>{const e=AJ.edit[k+'|'+c+'|'+p[0]];return e?[e.cod,e.desc,e.un,2,p[0]]:[p[0],p[1],p[2],0,p[0]]})};
  AJ.add.filter(x=>x.s===k&&sec[x.sec]).forEach(x=>sec[x.sec].prod.push([x.cod,x.desc,x.un,1,x.cod]));
@@ -104,7 +133,7 @@ const fmt=(q,u)=>u==='kg'?q.toLocaleString('pt-BR',{minimumFractionDigits:2,maxi
 const dataBR=d=>d.split('-').reverse().join('/');
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const secNome=(k,s)=>SETORES[k].sec[s]?SETORES[k].sec[s].nome:'';
-let st={tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel:hoje(),filtro:'todos'};
+let st={dest:null,tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel:hoje(),filtro:'todos'};
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
 function ir(o){Object.assign(st,o);render();scrollTo(0,0)}
@@ -121,7 +150,9 @@ function render(){
   st.admin=false;
   a.innerHTML=`<header class="hero"><h1>Controle de produção</h1><p>Escolha o seu setor para lançar a produção de hoje, ${dataBR(hoje())}.</p></header>
   <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${dados.filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
-  <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>`;
+  <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>
+  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button>${modalSenha()}`;
+  if(st.senha)$('sp').focus();
  }else if(st.tela==='setor'){
   const s=SETORES[st.setor];const lanc=dados.filter(d=>d.setor===st.setor&&d.data===hoje());
   a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Voltar aos setores</button></div>
@@ -132,7 +163,7 @@ function render(){
   if(st.conf&&$('dp'))$('dp').focus();
  }else if(st.tela==='secao'){
   const s=SETORES[st.setor],x=s.sec[st.secao];const lanc=dados.filter(d=>d.setor===st.setor&&d.secao===st.secao&&d.data===hoje());
-  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'setor',busca:''})">Voltar às seções</button>${st.admin?`<button class="btn" style="background:#555" onclick="st.admin=false;render()">Sair da edição</button>`:`<button class="btn sec" onclick="st.senha=true;render()">Adicionar / remover produtos</button>`}</div>
+  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'setor',busca:''})">Voltar às seções</button>${st.admin?`<button class="btn" style="background:#555" onclick="st.admin=false;render()">Sair da edição</button>`:`<button class="btn sec" onclick="st.senha=true;st.dest=null;render()">Adicionar / remover produtos</button>`}</div>
   <h1>${esc(x.nome)}</h1><p class="sub">${s.em} ${s.nome} · Seção ${st.secao} · Toque no produto que você produziu.</p>
   ${st.admin?painelAdmin():''}<input class="field search" type="search" placeholder="Buscar por código ou nome do produto" value="${esc(st.busca)}" oninput="buscar(this.value)">
   <div class="grid" id="gp">${gridProd()}</div>
@@ -150,6 +181,17 @@ function render(){
   <label for="r">Responsável</label><select id="r" class="field" style="font-size:1.1rem"><option value="">Escolha o responsável</option>${ops.map(n=>`<option ${n===resp?'selected':''}>${n}</option>`).join('')}</select>
   <p style="margin-top:18px"><button class="btn big" onclick="lancar()">Salvar produção</button></p></div>`;
   $('q').focus();
+ }else if(st.tela==='sync'){
+  const c=SY.cfg||{};
+  a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Voltar</button></div><h1>☁ Sincronização</h1>
+  <p class="sub">Envia os lançamentos deste aparelho para um repositório privado do GitHub e mantém a lista de produtos igual em todos os aparelhos. Tudo aparece no <b>painel.html</b>.</p>
+  <div class="panel"><label for="sr">Repositório (dono/nome)</label><input id="sr" class="field" placeholder="meuusuario/producao-dados" value="${esc(c.repo||'')}" autocapitalize="none">
+  <label for="sb">Branch</label><input id="sb" class="field" value="${esc(c.branch||'main')}" autocapitalize="none">
+  <label for="sn">Nome deste aparelho</label><input id="sn" class="field" placeholder="Ex.: Tablet Padaria" value="${esc(c.nome||'')}">
+  <label for="stk">Token de acesso (escrita)</label><input id="stk" class="field" type="password" autocomplete="off" placeholder="${c.token?'já salvo · deixe vazio para manter':'github_pat_...'}">
+  <div class="bar" style="margin-top:16px"><button class="btn" onclick="salvarSync()">Salvar e sincronizar</button><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button>${sOn()?'<button class="btn sec" onclick="desativarSync()">Desativar</button>':''}</div>
+  <p class="sub" style="margin:12px 0 0" id="syst2">${esc(statusTxt())}</p></div>
+  <p class="sub">Use um token <b>fine-grained</b> limitado a este único repositório, com permissão <b>Contents: Read and write</b>. O token fica salvo só neste aparelho.</p>`;
  }else{
   const sets=st.filtro==='todos'?Object.keys(SETORES):[st.filtro];
   a.innerHTML=`<div class="noprint"><div class="bar"><button class="btn sec" onclick="ir({tela:'inicio'})">Início</button></div>
@@ -192,7 +234,7 @@ function modalRem(){if(!st.remP)return '';const p=SETORES[st.setor].sec[st.secao
  <hr style="border:0;border-top:2px solid var(--line);margin:18px 0 12px">
  <p class="sub" style="margin:0 0 10px">Remover tira o produto da lista. Os lançamentos já feitos continuam no relatório.${p[3]===1?'':' Dá para restaurar depois no modo de edição.'}</p>
  <button class="btn" style="background:#B71C1C" onclick="if(st.cRem){remProd('${p[4]}')}else{st.cRem=1;this.textContent='Toque de novo para confirmar'}">Remover produto</button></div></div>`}
-function entrarAdmin(){if($('sp').value===SENHA){st.senha=false;st.admin=true;render();toast('Modo de edição liberado')}else{$('sp').value='';$('spErr').style.display='block';$('sp').focus()}}
+function entrarAdmin(){if($('sp').value===SENHA){st.senha=false;if(st.dest==='sync'){st.dest=null;ir({tela:'sync'});return}st.admin=true;render();toast('Modo de edição liberado')}else{$('sp').value='';$('spErr').style.display='block';$('sp').focus()}}
 function addProd(){
  const k=st.setor,cod=$('nc').value.trim(),desc=$('nd').value.trim().replace(/\s+/g,' ').toUpperCase(),un=$('nu').value;
  if(!/^\d+$/.test(cod)){toast('Informe o código (somente números)');return}
@@ -218,6 +260,15 @@ function salvarEdit(id){
   if(b&&b[0]===cod&&b[1]===desc&&b[2]===un)delete AJ.edit[key];else AJ.edit[key]={cod,desc,un}}
  salvarAJ();aplicarAjustes();st.remP=null;st.cRem=0;render();toast('Produto atualizado')}
 function restProd(cod){AJ.rem=AJ.rem.filter(x=>x!==st.setor+'|'+st.secao+'|'+cod);salvarAJ();aplicarAjustes();render();toast('Produto restaurado')}
+function salvarSync(){
+ const repo=$('sr').value.trim(),branch=$('sb').value.trim()||'main',nome=$('sn').value.trim(),tk=$('stk').value.trim()||(SY.cfg&&SY.cfg.token)||'';
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){toast('Informe o repositório como dono/nome');return}
+ if(!nome){toast('Dê um nome para este aparelho');return}
+ if(!tk){toast('Informe o token de acesso');return}
+ const id=(SY.cfg&&SY.cfg.id)||('d'+Math.random().toString(36).slice(2,8)+Date.now().toString(36).slice(-3));
+ SY.cfg={repo,branch,nome,token:tk,id};try{localStorage.setItem('sync_cfg',JSON.stringify(SY.cfg))}catch(e){}
+ SY.shaD=null;SY.shaC=null;SY.pend=true;SY.msg='';toast('Configuração salva');render();sincronizar()}
+function desativarSync(){SY.cfg=null;SY.msg='';try{localStorage.removeItem('sync_cfg')}catch(e){}toast('Sincronização desativada');render()}
 function ajusta(v){const i=$('q');i.value=Math.max(0,Math.round(((parseFloat(i.value)||0)+v)*1000)/1000)}
 function lancar(){
  const q=parseFloat(String($('q').value).replace(',','.'));
@@ -261,6 +312,10 @@ async function pdfSetor(k,imprimir){
  catch(e){if(e&&e.code!=='declined')toast('Não foi possível salvar o PDF')}
 }
 render();
+if(sOn())sincronizar();
+setInterval(()=>{if(!document.hidden)sincronizar()},60000);
+addEventListener('online',sincronizar);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)sincronizar()});
 </script>
 </body>
 </html>

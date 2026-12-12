@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Painel de Produção</title>
+<meta name="theme-color" content="#C62828">
+<link rel="icon" href="icon-192.png">
+<style>
+:root{--bg:#FBF3F3;--card:#fff;--ink:#2A1416;--mut:#7D5A5D;--line:#F0D6D7;--pri:#C62828;--acc:#9C5A00;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#1A0F10;--card:#2A1719;--ink:#F7ECEC;--mut:#C09A9C;--line:#4D2A2D;--pri:#E04848;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:16px 16px 40px;max-width:1200px;margin-inline:auto}
+h1{font-size:1.6rem;margin:0 0 4px}h2{font-size:1.15rem;margin:26px 0 10px}
+.sub{color:var(--mut);margin:0 0 14px}
+.panel{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:16px}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.btn{border:0;background:var(--pri);color:#fff;font:inherit;font-weight:800;padding:11px 18px;border-radius:10px;cursor:pointer}
+.btn.sec{background:transparent;color:var(--ink);border:2px solid var(--line)}
+label{display:block;font-weight:700;font-size:.85rem;margin:0 0 4px;color:var(--mut)}
+.field{font:inherit;padding:10px 12px;border:2px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin-top:16px}
+.card{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px}
+.card b{display:block;font-size:1.7rem;line-height:1.1}.card span{color:var(--mut);font-size:.9rem}
+.wrap{overflow-x:auto;background:var(--card);border:2px solid var(--line);border-radius:14px}
+table{border-collapse:collapse;width:100%;font-size:.95rem}
+th,td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tr.set th{background:var(--pri);color:#fff}tr.sec th{background:var(--bg)}
+.ok{color:#2E8B57;font-weight:800}.old{color:var(--pri);font-weight:800}
+.empty{color:var(--mut);padding:14px}
+#err{color:var(--pri);font-weight:700;margin:10px 0 0}
+@media print{.noprint{display:none!important}body{padding:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const SET={confeitaria:'Confeitaria',cozinha:'Cozinha',lanchonete:'Lanchonete / Salgados',padaria:'Padaria'};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hoje=()=>new Date().toLocaleDateString('sv-SE');
+const dBR=d=>String(d).split('-').reverse().join('/');
+const fmt=(q,u)=>u==='kg'?q.toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:3})+' kg':q.toLocaleString('pt-BR')+' und';
+let CFG=null;try{CFG=JSON.parse(localStorage.getItem('painel_cfg')||'null')}catch(e){}
+let D={disp:[],lanc:[],cat:null,quando:null,erro:''};
+let F={de:hoje(),ate:hoje(),setor:'',disp:'',resp:''};
+async function api(path,raw){
+ const r=await fetch(`https://api.github.com/repos/${CFG.repo}/contents/${path}?ref=${encodeURIComponent(CFG.branch||'main')}`,{headers:{Authorization:'Bearer '+CFG.token,Accept:raw?'application/vnd.github.raw+json':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'},cache:'no-store'});
+ return r}
+const errHttp=s=>s===401?'Token inválido ou expirado':s===403?'Sem permissão ou limite atingido':s===404?'Repositório ou branch não encontrado':'Erro '+s;
+async function carregar(){
+ if(!CFG)return;D.erro='';
+ try{
+  const r=await api('data');
+  let files=[];
+  if(r.status===404){files=[]}else if(!r.ok)throw new Error(errHttp(r.status));else files=(await r.json()).filter(f=>f.type==='file'&&f.name.endsWith('.json'));
+  const out=await Promise.all(files.map(async f=>{const x=await api(f.path,true);if(!x.ok)throw new Error(errHttp(x.status));return x.json()}));
+  D.disp=out.map(o=>({id:o.id,nome:o.nome||o.id,atualizado:o.atualizado,n:(o.dados||[]).length}));
+  D.lanc=out.flatMap(o=>(o.dados||[]).map(d=>({...d,setor:d.setor==='salgados'?'lanchonete':d.setor,aparelho:o.nome||o.id})));
+  const c=await api('config/produtos.json',true);D.cat=c.ok?await c.json():null;
+  D.quando=new Date();
+ }catch(e){D.erro=(navigator.onLine?e.message:'Sem internet')}
+ render();
+}
+function filtrado(){return D.lanc.filter(d=>(!F.de||d.data>=F.de)&&(!F.ate||d.data<=F.ate)&&(!F.setor||d.setor===F.setor)&&(!F.disp||d.aparelho===F.disp)&&(!F.resp||d.resp===F.resp))}
+function tot(l){const kg=l.filter(d=>d.un==='kg').reduce((s,d)=>s+d.qtd,0),un=l.filter(d=>d.un!=='kg').reduce((s,d)=>s+d.qtd,0);return [kg?fmt(kg,'kg'):'',un?fmt(un,'und'):''].filter(Boolean).join(' + ')||'-'}
+function opts(vals,sel,vazio){return `<option value="">${vazio}</option>`+vals.map(v=>`<option value="${esc(v[0])}" ${sel===v[0]?'selected':''}>${esc(v[1])}</option>`).join('')}
+function setF(k,v){F[k]=v;render()}
+function render(){
+ const a=$('app');
+ if(!CFG){a.innerHTML=`<h1>Painel de Produção</h1><p class="sub">Conecte ao repositório privado onde os aparelhos sincronizam.</p>
+ <div class="panel" style="max-width:520px"><label for="pr">Repositório (dono/nome)</label><input id="pr" class="field" style="width:100%;margin-bottom:12px" placeholder="meuusuario/producao-dados" autocapitalize="none">
+ <label for="pb">Branch</label><input id="pb" class="field" style="width:100%;margin-bottom:12px" value="main" autocapitalize="none">
+ <label for="pt">Token (somente leitura)</label><input id="pt" class="field" style="width:100%;margin-bottom:14px" type="password" autocomplete="off" placeholder="github_pat_...">
+ <button class="btn" onclick="conectar()">Conectar</button><p id="err">${esc(D.erro)}</p>
+ <p class="sub" style="margin:12px 0 0">Use um token <b>fine-grained</b> só deste repositório, com <b>Contents: Read-only</b>. Ele fica salvo apenas neste navegador.</p></div>`;return}
+ const L=filtrado();
+ const setores=Object.entries(SET);
+ const devs=[...new Set(D.lanc.map(d=>d.aparelho))].sort().map(x=>[x,x]);
+ const resps=[...new Set(D.lanc.map(d=>d.resp).filter(Boolean))].sort().map(x=>[x,x]);
+ const nProd=new Set(L.map(d=>d.setor+'|'+(d.cod||d.produto))).size;
+ // resumo
+ const resumo=setores.map(([k,nome])=>{const ls=L.filter(d=>d.setor===k);if(!ls.length)return '';
+  const secs={};ls.forEach(d=>{const sk=d.secao||'-';(secs[sk]=secs[sk]||{nome:d.secaoNome||'',l:[]}).l.push(d)});
+  return `<tr class="set"><th colspan="4">${esc(nome)}</th></tr>`+Object.keys(secs).sort((x,y)=>x==='-'?1:y==='-'?-1:x-y).map(sk=>{
+   const items={};secs[sk].l.forEach(d=>{const pk=(d.cod||'')+'|'+d.produto+'|'+d.un;const x=items[pk]||(items[pk]={cod:d.cod,p:d.produto,un:d.un,q:0,n:0});x.q+=d.qtd;x.n++});
+   return `<tr class="sec"><th colspan="4">${sk==='-'?'Sem seção':'Seção '+esc(sk)+' · '+esc(secs[sk].nome)}</th></tr>`+Object.values(items).sort((x,y)=>x.p.localeCompare(y.p)).map(x=>`<tr><td>${esc(x.cod||'-')}</td><td>${esc(x.p)}</td><td class="n">${x.n}</td><td class="n">${fmt(x.q,x.un)}</td></tr>`).join('')}).join('')+`<tr><th colspan="3">Total · ${esc(nome)}</th><th class="n">${tot(ls)}</th></tr>`}).join('');
+ const det=[...L].sort((x,y)=>(y.data+y.hora).localeCompare(x.data+x.hora));
+ const ver=det.slice(0,500);
+ const agora=Date.now();
+ const c=D.cat;const cn=c?`${(c.add||[]).length} adicionados · ${Object.keys(c.edit||{}).length} editados · ${(c.rem||[]).length} removidos`:'Sem alterações salvas';
+ a.innerHTML=`<div class="bar noprint" style="justify-content:space-between;align-items:center"><div><h1>Painel de Produção</h1><p class="sub" style="margin:0">${esc(CFG.repo)} · ${D.quando?'atualizado às '+D.quando.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}):'carregando…'}</p></div>
+ <div class="bar"><button class="btn" onclick="carregar()">Atualizar</button><button class="btn sec" onclick="csv()">Exportar CSV</button><button class="btn sec" onclick="print()">Imprimir</button><button class="btn sec" onclick="sair()">Sair</button></div></div>
+ ${D.erro?`<p id="err">${esc(D.erro)}</p>`:''}
+ <div class="panel noprint" style="margin-top:16px"><div class="bar">
+  <div><label>De</label><input type="date" class="field" value="${F.de}" onchange="setF('de',this.value)"></div>
+  <div><label>Até</label><input type="date" class="field" value="${F.ate}" onchange="setF('ate',this.value)"></div>
+  <div><label>Setor</label><select class="field" onchange="setF('setor',this.value)">${opts(setores,F.setor,'Todos')}</select></div>
+  <div><label>Aparelho</label><select class="field" onchange="setF('disp',this.value)">${opts(devs,F.disp,'Todos')}</select></div>
+  <div><label>Responsável</label><select class="field" onchange="setF('resp',this.value)">${opts(resps,F.resp,'Todos')}</select></div>
+  <button class="btn sec" onclick="F.de=F.ate=hoje();render()">Hoje</button></div></div>
+ <div class="cards"><div class="card"><b>${L.length}</b><span>lançamentos no período</span></div><div class="card"><b>${nProd}</b><span>produtos diferentes</span></div><div class="card"><b>${new Set(L.map(d=>d.aparelho)).size}/${D.disp.length}</b><span>aparelhos com lançamentos</span></div><div class="card"><b style="font-size:1.1rem">${tot(L)}</b><span>total produzido</span></div></div>
+ <h2>Produção por setor · ${dBR(F.de)}${F.de!==F.ate?' a '+dBR(F.ate):''}</h2>
+ ${resumo?`<div class="wrap"><table><tr><th>Código</th><th>Produto</th><th class="n">Lançamentos</th><th class="n">Total</th></tr>${resumo}</table></div>`:'<p class="empty">Nenhuma produção neste filtro.</p>'}
+ <h2>Lançamentos detalhados${det.length>500?' (500 mais recentes de '+det.length+')':''}</h2>
+ ${ver.length?`<div class="wrap"><table><tr><th>Data</th><th>Hora</th><th>Aparelho</th><th>Setor</th><th>Seção</th><th>Código</th><th>Produto</th><th>Responsável</th><th class="n">Quantidade</th></tr>${ver.map(d=>`<tr><td>${dBR(d.data)}</td><td>${esc(d.hora)}</td><td>${esc(d.aparelho)}</td><td>${esc(SET[d.setor]||d.setor)}</td><td>${esc(d.secaoNome||d.secao||'-')}</td><td>${esc(d.cod||'-')}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}</td><td class="n">${fmt(d.qtd,d.un)}</td></tr>`).join('')}</table></div>`:'<p class="empty">Sem lançamentos.</p>'}
+ <h2>Aparelhos conectados</h2>
+ ${D.disp.length?`<div class="wrap"><table><tr><th>Aparelho</th><th>Última sincronização</th><th>Situação</th><th class="n">Lançamentos guardados</th></tr>${D.disp.map(x=>{const t=x.atualizado?new Date(x.atualizado):null;const h=t?(agora-t)/36e5:null;return `<tr><td>${esc(x.nome)}</td><td>${t?t.toLocaleString('pt-BR'):'-'}</td><td class="${h!==null&&h<24?'ok':'old'}">${h===null?'-':h<24?'Ativo':'Sem sincronizar há '+Math.floor(h/24)+' dia(s)'}</td><td class="n">${x.n}</td></tr>`}).join('')}</table></div>`:'<p class="empty">Nenhum aparelho sincronizou ainda.</p>'}
+ <h2>Catálogo de produtos</h2><p class="sub">${esc(cn)}${c&&c.upd?' · última alteração em '+new Date(c.upd).toLocaleString('pt-BR'):''}</p>`;
+}
+async function conectar(){
+ const repo=$('pr').value.trim(),branch=$('pb').value.trim()||'main',token=$('pt').value.trim();
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){D.erro='Informe o repositório (dono/nome) e o token.';render();return}
+ CFG={repo,branch,token};try{localStorage.setItem('painel_cfg',JSON.stringify(CFG))}catch(e){}
+ await carregar();if(D.erro&&/Token|Repositório/.test(D.erro)){CFG=null;try{localStorage.removeItem('painel_cfg')}catch(e){}render()}
+}
+function sair(){CFG=null;D={disp:[],lanc:[],cat:null,quando:null,erro:''};try{localStorage.removeItem('painel_cfg')}catch(e){}render()}
+function csv(){
+ const L=filtrado().sort((x,y)=>(x.data+x.hora).localeCompare(y.data+y.hora));
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
+ const rows=[['Data','Hora','Aparelho','Setor','Seção','Código','Produto','Unidade','Quantidade','Responsável']].concat(L.map(d=>[dBR(d.data),d.hora,d.aparelho,SET[d.setor]||d.setor,d.secaoNome||d.secao||'',d.cod||'',d.produto,d.un,String(d.qtd).replace('.',','),d.resp||'']));
+ const b=new Blob(['\ufeff'+rows.map(r=>r.map(q).join(';')).join('\r\n')],{type:'text/csv;charset=utf-8'});
+ const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=`producao-${F.de}${F.de!==F.ate?'_a_'+F.ate:''}.csv`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+render();if(CFG)carregar();
+setInterval(()=>{if(CFG&&!document.hidden)carregar()},60000);
+</script>
+</body>
+</html>

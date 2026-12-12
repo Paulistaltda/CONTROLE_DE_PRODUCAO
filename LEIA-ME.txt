@@ -1,0 +1,32 @@
+CONTROLE DE PRODUÇÃO - APP INSTALÁVEL + SINCRONIZAÇÃO + PAINEL
+
+ARQUIVOS (todos na mesma pasta, em um site https):
+  index.html     o app dos funcionários
+  painel.html    painel do gestor (junta todos os aparelhos)
+  manifest.json  manifest do app instalável
+  sw.js          funcionamento offline
+  icon-*.png     ícones
+
+1) REPOSITÓRIO DE DADOS (privado)
+  - No GitHub, crie um repositório PRIVADO (ex.: producao-dados) e adicione um arquivo qualquer (ex.: README.md)
+    para a branch main existir.
+
+2) TOKENS (GitHub > Settings > Developer settings > Fine-grained tokens)
+  - Token dos aparelhos: só esse repositório, Contents = Read and write.
+  - Token do painel: só esse repositório, Contents = Read-only.
+
+3) HOSPEDAR O SITE (Netlify Drop, GitHub Pages ou Cloudflare Pages) com os arquivos desta pasta.
+   Não coloque os tokens nos arquivos: eles são digitados em cada aparelho.
+
+4) EM CADA APARELHO
+  - Abra index.html pelo link e instale (Chrome: Instalar app / iPhone: Adicionar à Tela de Início).
+  - Tela inicial > "Configurar sincronização" (senha 529438) > repositório, branch, nome do aparelho e token > Salvar.
+
+5) NO PAINEL
+  - Abra painel.html pelo link, informe o repositório e o token de leitura.
+
+COMO FUNCIONA
+  - Cada aparelho grava seu próprio arquivo em data/ (sem conflito entre aparelhos).
+  - Alterações de produtos (adicionar, editar, remover) vão para config/produtos.json e chegam
+    a todos os aparelhos em até 1 minuto.
+  - Sem internet o app continua funcionando e envia tudo quando a conexão voltar.
