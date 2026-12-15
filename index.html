@@ -93,7 +93,11 @@ const salvar=()=>{try{localStorage.setItem(KEY,JSON.stringify(dados))}catch(e){}
 let SY={outros:[],cache:{},nOut:0,cfg:null,msg:'',busy:false,pend:true,catPend:false,t:null,shaD:null,shaC:null};
 try{SY.cfg=JSON.parse(localStorage.getItem('sync_cfg')||'null')}catch(e){}
 try{SY.outros=JSON.parse(localStorage.getItem('sync_outros')||'[]')}catch(e){}
+if(SY.outros.some(d=>!d._dev))SY.outros=[];// lançamentos guardados pela versão antiga: baixa de novo na sincronização
 const todos=()=>dados.concat(SY.outros);
+// exclusões feitas neste aparelho em lançamentos de outros (chave: aparelho|lançamento)
+try{SY.excl=JSON.parse(localStorage.getItem('sync_excl')||'[]')}catch(e){SY.excl=[]}
+const chave=d=>(d._dev||'')+'|'+d.id;
 const sOn=()=>!!(SY.cfg&&SY.cfg.token&&SY.cfg.repo);
 const b64e=s=>{const b=new TextEncoder().encode(s);let r='';for(let i=0;i<b.length;i+=8192)r+=String.fromCharCode.apply(null,b.subarray(i,i+8192));return btoa(r)};
 const b64d=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g,'')),c=>c.charCodeAt(0)));
@@ -120,16 +124,19 @@ async function puxarOutros(){
   const x=await fetch(`https://api.github.com/repos/${c.repo}/contents/${f.path}?ref=${encodeURIComponent(c.branch||'main')}`,{headers:{Authorization:'Bearer '+c.token,Accept:'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28'},cache:'no-store'});
   if(!x.ok)throw new Error(errHttp(x.status));keep[f.name]={sha:f.sha,o:await x.json()};mudou=true}
  SY.cache=keep;SY.nOut=fs.length;
- if(mudou){SY.outros=Object.values(keep).flatMap(({o})=>(o.dados||[]).map(d=>({...d,setor:d.setor==='salgados'?'lanchonete':d.setor,_ro:1,_ap:o.nome||o.id})));
+ if(mudou){const fora=new Set(SY.excl.concat(...Object.values(keep).map(({o})=>o.excl||[])));
+  // outro aparelho excluiu um lançamento que é deste: apaga aqui também
+  const n=dados.length;dados=dados.filter(d=>!fora.has(c.id+'|'+d.id));if(dados.length!==n)salvar();
+  SY.outros=Object.entries(keep).flatMap(([f,{o}])=>(o.dados||[]).map(d=>({...d,setor:d.setor==='salgados'?'lanchonete':d.setor,_ro:1,_dev:o.id||f.slice(0,-5),_ap:o.nome||o.id}))).filter(d=>!fora.has(chave(d))&&!SY.excl.includes(chave(d)));
   try{localStorage.setItem('sync_outros',JSON.stringify(SY.outros))}catch(e){}}
  return mudou}
 function podeRender(){const a=document.activeElement;return ['inicio','setor','secao','rel'].includes(st.tela)&&!st.remP&&!st.conf&&!st.senha&&!st.admin&&!(a&&/INPUT|SELECT|TEXTAREA/.test(a.tagName))}
 async function sincronizar(){if(!sOn()||SY.busy)return;SY.busy=true;statusUpd();const c=SY.cfg;let erro='',mudou=false;
  try{const p=await puxarCat();mudou=p.mudou;if((AJ.upd||0)>p.upd)SY.catPend=true;
-  if(SY.pend){await enviar(`data/${c.id}.json`,{id:c.id,nome:c.nome,atualizado:new Date().toISOString(),dados},'shaD','sync '+c.nome);SY.pend=false}
+  try{if(await puxarOutros())mudou=true}catch(e){erro=e.message}
+  if(SY.pend){SY.pend=false;try{await enviar(`data/${c.id}.json`,{id:c.id,nome:c.nome,atualizado:new Date().toISOString(),dados,excl:SY.excl},'shaD','sync '+c.nome)}catch(e){SY.pend=true;throw e}}
   if(SY.catPend){await enviar('config/produtos.json',AJ,'shaC','catálogo de produtos');SY.catPend=false}}
  catch(e){erro=e.message}
- try{if(await puxarOutros())mudou=true}catch(e){erro=erro||e.message}
  SY.msg=erro?((navigator.onLine?erro:'Sem internet')+' · tentará de novo'):'Sincronizado às '+new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})+' · '+SY.nOut+' outro(s) aparelho(s)';
  SY.busy=false;statusUpd();if(mudou&&podeRender())render()}
 
@@ -152,8 +159,8 @@ let st={dest:null,tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
 function ir(o){Object.assign(st,o);render();scrollTo(0,0)}
-function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}${d._ro?` <span class="cod">· ${esc(d._ap)}</span>`:''}</td><td class="n">${fmt(d.qtd,d.un)}</td><td>${d._ro?'':`<button class="del" onclick="st.conf=${d.id};render()">Excluir</button>`}</td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
-function modalDel(){const d=dados.find(x=>x.id===st.conf);return d?`<div class="modal" onclick="if(event.target===this){st.conf=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Excluir lançamento?</h2><p><b>${esc(d.produto)}</b> · ${fmt(d.qtd,d.un)}<br>${esc(d.resp||'-')} às ${d.hora}</p><p class="sub">Esta ação não pode ser desfeita. Digite a senha para excluir.</p><input id="dp" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Senha" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')apagarSenha(${d.id})"><p id="dpErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p><div class="bar" style="margin-top:14px"><button class="btn" style="background:#B71C1C" onclick="apagarSenha(${d.id})">Sim, excluir</button><button class="btn sec" onclick="st.conf=null;render()">Cancelar</button></div></div></div>`:''}
+function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}${d._ro?` <span class="cod">· ${esc(d._ap)}</span>`:''}</td><td class="n">${fmt(d.qtd,d.un)}</td><td>${d._ro&&!d._dev?'':`<button class="del" onclick="st.conf='${chave(d)}';render()">Excluir</button>`}</td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
+function modalDel(){const d=todos().find(x=>chave(x)===st.conf);return d?`<div class="modal" onclick="if(event.target===this){st.conf=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Excluir lançamento?</h2><p><b>${esc(d.produto)}</b> · ${fmt(d.qtd,d.un)}<br>${esc(d.resp||'-')} às ${d.hora}</p><p class="sub">Esta ação não pode ser desfeita. Digite a senha para excluir.</p><input id="dp" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Senha" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')apagarSenha('${chave(d)}')"><p id="dpErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p><div class="bar" style="margin-top:14px"><button class="btn" style="background:#B71C1C" onclick="apagarSenha('${chave(d)}')">Sim, excluir</button><button class="btn sec" onclick="st.conf=null;render()">Cancelar</button></div></div></div>`:''}
 function gridProd(){
  const s=SETORES[st.setor].sec[st.secao];const b=st.busca.trim().toUpperCase();
  const l=s.prod.map((p,i)=>[p,i]).filter(([p])=>!b||p[1].toUpperCase().includes(b)||p[0].includes(b));
@@ -166,7 +173,7 @@ function render(){
   a.innerHTML=`<header class="hero"><h1>Controle de produção</h1><p>Escolha o seu setor para lançar a produção de hoje, ${dataBR(hoje())}.</p></header>
   <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${todos().filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
   <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>
-  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><div class="bar"><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button></div>${modalSenha()}`;
+  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><div class="bar"><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button></div><p class="sub">Versão 5</p>${modalSenha()}`;
   if(st.senha)$('sp').focus();
  }else if(st.tela==='setor'){
   const s=SETORES[st.setor];const lanc=todos().filter(d=>d.setor===st.setor&&d.data===hoje());
@@ -295,7 +302,10 @@ function lancar(){
  salvar();toast('Produção salva');ir({tela:'secao'});
 }
 function apagarSenha(id){const i=$('dp');if(i&&i.value===SENHA)apagar(id);else if(i){i.value='';$('dpErr').style.display='block';i.focus()}}
-function apagar(id){dados=dados.filter(d=>d.id!==id);st.conf=null;salvar();render();toast('Lançamento excluído')}
+function apagar(k){const d=todos().find(x=>chave(x)===k);st.conf=null;
+ if(d&&d._ro){SY.excl.push(k);SY.outros=SY.outros.filter(x=>chave(x)!==k);try{localStorage.setItem('sync_excl',JSON.stringify(SY.excl));localStorage.setItem('sync_outros',JSON.stringify(SY.outros))}catch(e){}agendar()}
+ else{dados=dados.filter(x=>chave(x)!==k);salvar()}
+ render();toast('Lançamento excluído')}
 let DL=window.claude?null:{save:async({filename,data})=>{const u=URL.createObjectURL(new Blob([data],{type:'application/pdf'}));const a=document.createElement('a');a.href=u;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}};
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 try{window.claude?.use?.('downloads').then(d=>{DL=d;if(d&&st.tela==='rel')render()})}catch(e){}
