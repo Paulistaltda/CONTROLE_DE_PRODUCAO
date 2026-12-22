@@ -46,6 +46,7 @@ h1{color:var(--pri)}
 .qty input{flex:1;font:inherit;font-size:2rem;font-weight:900;text-align:center;padding:10px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);min-width:0}
 .qty button{width:56px;height:56px;font-size:1.6rem}
 label{display:block;font-weight:700;margin-top:10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}.chip{display:flex;align-items:center;gap:8px;padding:10px 14px;border:2px solid var(--line);border-radius:999px;cursor:pointer;font-weight:600;background:var(--bg);color:var(--ink)}.chip input{width:20px;height:20px;margin:0;accent-color:var(--pri)}.chip:has(input:checked){border-color:var(--pri)}
 .field{font:inherit;width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-top:4px}
 .unit{display:inline-block;background:#9C5A00;color:#fff;border-radius:6px;padding:2px 8px;font-weight:900;font-size:.85rem}
 .wrap{overflow-x:auto}
@@ -159,7 +160,7 @@ let st={dest:null,tela:'inicio',setor:null,secao:null,prod:null,busca:'',dataRel
 const $=id=>document.getElementById(id);
 function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',4000)}
 function ir(o){Object.assign(st,o);render();scrollTo(0,0)}
-function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}</td><td>${esc(d.resp||'-')}${d._ro?` <span class="cod">· ${esc(d._ap)}</span>`:''}</td><td class="n">${fmt(d.qtd,d.un)}</td><td>${d._ro&&!d._dev?'':`<button class="del" onclick="st.conf='${chave(d)}';render()">Excluir</button>`}</td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
+function tabelaLanc(lanc,vazio){return lanc.length?`<div class="wrap"><table><tr><th>Hora</th><th>Código</th><th>Produto</th><th>Responsável</th><th style="text-align:right">Quantidade</th><th></th></tr>${lanc.map(d=>`<tr><td>${d.hora}</td><td>${d.cod||'-'}</td><td>${esc(d.produto)}${d.obs?`<br><span class="cod">Obs.: ${esc(d.obs)}</span>`:''}</td><td>${esc(d.resp||'-')}${d._ro?` <span class="cod">· ${esc(d._ap)}</span>`:''}</td><td class="n">${fmt(d.qtd,d.un)}</td><td>${d._ro&&!d._dev?'':`<button class="del" onclick="st.conf='${chave(d)}';render()">Excluir</button>`}</td></tr>`).join('')}</table></div>`:`<p class="empty">${vazio}</p>`}
 function modalDel(){const d=todos().find(x=>chave(x)===st.conf);return d?`<div class="modal" onclick="if(event.target===this){st.conf=null;render()}"><div class="panel" role="dialog" aria-modal="true"><h2 style="margin-top:0">Excluir lançamento?</h2><p><b>${esc(d.produto)}</b> · ${fmt(d.qtd,d.un)}<br>${esc(d.resp||'-')} às ${d.hora}</p><p class="sub">Esta ação não pode ser desfeita. Digite a senha para excluir.</p><input id="dp" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Senha" style="font-size:1.4rem;text-align:center" onkeydown="if(event.key==='Enter')apagarSenha('${chave(d)}')"><p id="dpErr" style="display:none;color:#C0392B;font-weight:700;margin:8px 0 0">Senha incorreta.</p><div class="bar" style="margin-top:14px"><button class="btn" style="background:#B71C1C" onclick="apagarSenha('${chave(d)}')">Sim, excluir</button><button class="btn sec" onclick="st.conf=null;render()">Cancelar</button></div></div></div>`:''}
 function gridProd(){
  const s=SETORES[st.setor].sec[st.secao];const b=st.busca.trim().toUpperCase();
@@ -173,7 +174,7 @@ function render(){
   a.innerHTML=`<header class="hero"><h1>Controle de produção</h1><p>Escolha o seu setor para lançar a produção de hoje, ${dataBR(hoje())}.</p></header>
   <div class="grid setores">${Object.entries(SETORES).map(([k,s])=>`<button class="tile" onclick="ir({tela:'setor',setor:'${k}',secao:null,busca:''})"><span class="em">${s.em}</span><b>${s.nome}</b><span>${todos().filter(d=>d.setor===k&&d.data===hoje()).length} lançamentos hoje</span></button>`).join('')}</div>
   <h2>Relatórios</h2><button class="btn" onclick="ir({tela:'rel',dataRel:hoje(),filtro:'todos'})">Ver relatório do dia</button>
-  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><div class="bar"><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button></div><p class="sub">Versão 5</p>${modalSenha()}`;
+  <h2>Sincronização</h2><p class="sub" style="margin:0 0 10px">☁ <span id="syst">${esc(statusTxt())}</span></p><div class="bar"><button class="btn sec" onclick="SY.pend=true;sincronizar()">Sincronizar agora</button><button class="btn sec" onclick="st.senha=true;st.dest='sync';render()">Configurar sincronização</button></div><p class="sub">Versão 6</p>${modalSenha()}`;
   if(st.senha)$('sp').focus();
  }else if(st.tela==='setor'){
   const s=SETORES[st.setor];const lanc=todos().filter(d=>d.setor===st.setor&&d.data===hoje());
@@ -194,13 +195,14 @@ function render(){
   if(st.senha)$('sp').focus();
  }else if(st.tela==='qtd'){
   const [cod,nome,un]=SETORES[st.setor].sec[st.secao].prod[st.prod];const passo=un==='kg'?0.5:1;
-  let resp='';try{resp=localStorage.getItem('resp_'+st.setor)||''}catch(e){}
+  let sel=[];try{const v=localStorage.getItem('resp_'+st.setor)||'';sel=v.startsWith('[')?JSON.parse(v):(v?[v]:[])}catch(e){}
   const ops=[...RESP[st.setor],TECNICO];
   a.innerHTML=`<div class="bar"><button class="btn sec" onclick="ir({tela:'secao'})">Voltar aos produtos</button></div>
   <h1>${esc(nome)}</h1><p class="sub">Cód. ${cod} · ${SETORES[st.setor].nome} · ${esc(secNome(st.setor,st.secao))} · medido em <span class="unit">${un}</span></p>
   <div class="panel"><label for="q">Quantidade produzida (${un})</label>
   <div class="qty"><button class="btn sec" onclick="ajusta(-${passo})" aria-label="Diminuir">−</button><input id="q" type="number" inputmode="decimal" min="0" step="${un==='kg'?'0.001':'1'}" placeholder="0"><button class="btn sec" onclick="ajusta(${passo})" aria-label="Aumentar">+</button></div>
-  <label for="r">Responsável</label><select id="r" class="field" style="font-size:1.1rem"><option value="">Escolha o responsável</option>${ops.map(n=>`<option ${n===resp?'selected':''}>${n}</option>`).join('')}</select>
+  <label>Responsável(is) · marque quantos quiser</label><div id="rs" class="chips">${ops.map(n=>`<label class="chip"><input type="checkbox" value="${esc(n)}" ${sel.includes(n)?'checked':''}>${esc(n)}</label>`).join('')}</div>
+  <label for="ob">Observação (opcional)</label><textarea id="ob" class="field" rows="3" maxlength="500" placeholder="Ex.: massa com mais açúcar, lote especial, sobra do dia anterior…" style="font-size:1.05rem"></textarea>
   <p style="margin-top:18px"><button class="btn big" onclick="lancar()">Salvar produção</button></p></div>`;
   $('q').focus();
  }else if(st.tela==='sync'){
@@ -225,13 +227,13 @@ function render(){
   ${DL?'':'<p class="sub" style="margin:8px 0 0;color:var(--pri)">Se os botões não baixarem o arquivo, abra esta página pelo link do artefato no navegador (Chrome ou Edge) e tente de novo.</p>'}</div></div>
   <div class="rep"><h1>Relatório de produção</h1><p class="sub">Data: ${dataBR(st.dataRel)}</p>
   ${sets.map(k=>{const l=todos().filter(d=>d.setor===k&&d.data===st.dataRel);const g=agrupar(k,l);const t=totais(l);
-   return `<div class="sector-rep"><div class="bar"><h3 style="flex:1">${SETORES[k].em} ${SETORES[k].nome}</h3>${l.length&&st.filtro==='todos'?`<button class="btn sec noprint" onclick="pdfSetor('${k}')">Salvar PDF</button>`:''}</div>${l.length?`<div class="wrap"><table><tr><th>Código</th><th>Produto</th><th>Lançamentos</th><th style="text-align:right">Total produzido</th></tr>${g.map(s=>`<tr class="sech"><th colspan="4">${esc(s.nome)}</th></tr>${s.itens.map(x=>`<tr><td>${x.cod||'-'}</td><td>${esc(x.p)}</td><td>${x.n}</td><td class="n">${fmt(x.q,x.un)}</td></tr>`).join('')}`).join('')}<tr><th colspan="3">Total do setor</th><th style="text-align:right">${t}</th></tr></table></div>`:'<p class="empty">Sem produção registrada.</p>'}</div>`}).join('')}</div>`;
+   return `<div class="sector-rep"><div class="bar"><h3 style="flex:1">${SETORES[k].em} ${SETORES[k].nome}</h3>${l.length&&st.filtro==='todos'?`<button class="btn sec noprint" onclick="pdfSetor('${k}')">Salvar PDF</button>`:''}</div>${l.length?`<div class="wrap"><table><tr><th>Código</th><th>Produto</th><th>Lançamentos</th><th style="text-align:right">Total produzido</th></tr>${g.map(s=>`<tr class="sech"><th colspan="4">${esc(s.nome)}</th></tr>${s.itens.map(x=>`<tr><td>${x.cod||'-'}</td><td>${esc(x.p)}${x.r.size?`<br><span class="cod">Resp.: ${esc([...x.r].join(', '))}</span>`:''}${x.o.length?`<br><span class="cod">Obs.: ${esc(x.o.join(' · '))}</span>`:''}</td><td>${x.n}</td><td class="n">${fmt(x.q,x.un)}</td></tr>`).join('')}`).join('')}<tr><th colspan="3">Total do setor</th><th style="text-align:right">${t}</th></tr></table></div>`:'<p class="empty">Sem produção registrada.</p>'}</div>`}).join('')}</div>`;
  }
 }
 function agrupar(k,l){
  const secs={};
  l.forEach(d=>{const sk=d.secao||'-';const s=secs[sk]||(secs[sk]={nome:d.secao?('Seção '+d.secao+' · '+(secNome(k,d.secao)||d.secaoNome||'')):'Sem seção',itens:{}});
-  const pk=(d.cod||'')+'|'+d.produto+'|'+d.un;const x=s.itens[pk]||(s.itens[pk]={cod:d.cod,p:d.produto,un:d.un,q:0,n:0});x.q+=d.qtd;x.n++});
+  const pk=(d.cod||'')+'|'+d.produto+'|'+d.un;const x=s.itens[pk]||(s.itens[pk]={cod:d.cod,p:d.produto,un:d.un,q:0,n:0,r:new Set(),o:[]});x.q+=d.qtd;x.n++;(d.resp||'').split(/\s*,\s*/).filter(Boolean).forEach(n=>x.r.add(n));if(d.obs&&!x.o.includes(d.obs))x.o.push(d.obs)});
  return Object.keys(secs).sort((a,b)=>a==='-'?1:b==='-'?-1:Number(a)-Number(b)).map(sk=>({nome:secs[sk].nome,itens:Object.values(secs[sk].itens).sort((a,b)=>a.p.localeCompare(b.p))}));
 }
 function totais(l){const kg=l.filter(d=>d.un==='kg').reduce((s,d)=>s+d.qtd,0),und=l.filter(d=>d.un==='und').reduce((s,d)=>s+d.qtd,0);return [kg?fmt(kg,'kg'):'',und?fmt(und,'und'):''].filter(Boolean).join(' + ')}
@@ -295,10 +297,11 @@ function ajusta(v){const i=$('q');i.value=Math.max(0,Math.round(((parseFloat(i.v
 function lancar(){
  const q=parseFloat(String($('q').value).replace(',','.'));
  if(!(q>0)){toast('Informe uma quantidade maior que zero');return}
- const [cod,nome,un]=SETORES[st.setor].sec[st.secao].prod[st.prod];const r=$('r').value;
- if(!r){toast('Escolha o responsável');return}
- try{localStorage.setItem('resp_'+st.setor,r)}catch(e){}
- dados.push({id:Date.now(),setor:st.setor,secao:st.secao,secaoNome:secNome(st.setor,st.secao),cod,produto:nome,un,qtd:q,resp:r,data:hoje(),hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})});
+ const [cod,nome,un]=SETORES[st.setor].sec[st.secao].prod[st.prod];const rs=[...document.querySelectorAll('#rs input:checked')].map(i=>i.value);
+ if(!rs.length){toast('Escolha pelo menos um responsável');return}
+ const r=rs.join(', '),obs=($('ob').value||'').trim();
+ try{localStorage.setItem('resp_'+st.setor,JSON.stringify(rs))}catch(e){}
+ dados.push({id:Date.now(),setor:st.setor,secao:st.secao,secaoNome:secNome(st.setor,st.secao),cod,produto:nome,un,qtd:q,resp:r,...(obs?{obs}:{}),data:hoje(),hora:new Date().toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'})});
  salvar();toast('Produção salva');ir({tela:'secao'});
 }
 function apagarSenha(id){const i=$('dp');if(i&&i.value===SENHA)apagar(id);else if(i){i.value='';$('dpErr').style.display='block';i.focus()}}
@@ -326,7 +329,10 @@ async function pdfSetor(k,imprimir){
    if(y>275){doc.addPage();y=20;cab()}
    doc.setFont('helvetica','bold');doc.text(sec.nome,15,y);doc.setFont('helvetica','normal');y+=7;
    sec.itens.forEach(x=>{if(y>280){doc.addPage();y=20;cab()}
-    doc.text(String(x.cod||'-'),15,y);doc.text(doc.splitTextToSize(x.p,108)[0],38,y);doc.text(String(x.n),150,y);doc.text(fmt(x.q,x.un),195,y,{align:'right'});y+=7});
+    doc.text(String(x.cod||'-'),15,y);doc.text(doc.splitTextToSize(x.p,108)[0],38,y);doc.text(String(x.n),150,y);doc.text(fmt(x.q,x.un),195,y,{align:'right'});
+     const ex=[];if(x.r.size)ex.push('Resp.: '+[...x.r].join(', '));if(x.o.length)ex.push('Obs.: '+x.o.join(' · '));
+     y+=ex.length?6:7;
+     if(ex.length){const cx=()=>{doc.setFontSize(9);doc.setTextColor(90)};cx();ex.forEach(t=>doc.splitTextToSize(t,155).forEach(ln=>{if(y>282){doc.addPage();y=20;doc.setFontSize(11);doc.setTextColor(0);cab();cx()}doc.text(ln,38,y);y+=4.5}));doc.setFontSize(11);doc.setTextColor(0);y+=1.5}});
    y+=2});
   if(l.length){doc.line(15,y-4,195,y-4);doc.setFont('helvetica','bold');doc.text('Total do setor',15,y+2);doc.text(totais(l),195,y+2,{align:'right'})}
  });
